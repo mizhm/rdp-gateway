@@ -17,7 +17,9 @@ use routes::{AppState, router};
 pub async fn run() -> ExitCode {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+            // The pass-through decoder "fails" every frame by design; egfx warns about each drop.
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,ironrdp_egfx::client=error".into()),
         )
         .init();
 
