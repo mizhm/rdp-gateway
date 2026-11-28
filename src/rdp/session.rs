@@ -297,7 +297,12 @@ fn session(
         loop {
             match input.try_recv() {
                 Ok(ClientMsg::FrameDecoded { frame_id }) => {
-                    let acks = tracker.lock().expect("tracker").browser_decoded(frame_id);
+                    let acks = {
+                        let mut t = tracker.lock().expect("tracker");
+                        let mut acks = t.browser_decoded(frame_id);
+                        acks.extend(t.acks_due());
+                        acks
+                    };
                     for id in acks {
                         send_ack(&mut stage, &mut framed, id).map_err(|e| ended(&e))?;
                     }
@@ -326,6 +331,10 @@ fn session(
                     height: h,
                 },
                 GfxEvent::Frame(FrameEvent::Video { frame_id, data }) => {
+                    let due = tracker.lock().expect("tracker").acks_due();
+                    for id in due {
+                        send_ack(&mut stage, &mut framed, id).map_err(|e| ended(&e))?;
+                    }
                     ServerMsg::Video { frame_id, data }
                 }
                 GfxEvent::Frame(FrameEvent::AckNow(frame_id)) => {

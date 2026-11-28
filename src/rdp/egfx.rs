@@ -12,9 +12,14 @@ use ironrdp_egfx::decode::{DecodedFrame, DecoderError, DecoderResult, H264Decode
 use ironrdp_egfx::pdu::{FrameAcknowledgePdu, GfxPdu, QueueDepth};
 use ironrdp_pdu::PduResult;
 
+/// Frames acknowledged to KRDP before the browser reports them decoded. KRDP sizes its in-flight
+/// window from its RTT to us (localhost, so ~2 frames); waiting for the browser's round trip
+/// instead capped the stream near 35 fps. Beyond this backlog acks stop and KRDP slows down.
+pub const ACK_AHEAD: usize = 6;
+
 /// Video frames sent to the browser but not yet reported decoded; the session stops reading
-/// from KRDP at this depth.
-pub const MAX_UNACKED: usize = 4;
+/// from KRDP at this depth (KRDP can send at most ~2 frames past the last ack).
+pub const MAX_UNACKED: usize = ACK_AHEAD + 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FrameEvent {
@@ -31,9 +36,15 @@ pub enum GfxEvent {
 #[derive(Default)]
 pub struct FrameTracker {
     current: Vec<u8>,
-    /// Frames sent to the browser and not yet reported decoded, with the time they were sent.
-    waiting: VecDeque<(u32, Instant)>,
+    /// Frames sent to the browser and not yet reported decoded.
+    waiting: VecDeque<Waiting>,
     stats: Accumulated,
+}
+
+struct Waiting {
+    id: u32,
+    sent: Instant,
+    acked_to_krdp: bool,
 }
 
 #[derive(Default)]
@@ -65,7 +76,11 @@ impl FrameTracker {
         if self.current.is_empty() {
             return FrameEvent::AckNow(frame_id);
         }
-        self.waiting.push_back((frame_id, Instant::now()));
+        self.waiting.push_back(Waiting {
+            id: frame_id,
+            sent: Instant::now(),
+            acked_to_krdp: false,
+        });
         self.stats.frames += 1;
         FrameEvent::Video {
             frame_id,
@@ -73,18 +88,33 @@ impl FrameTracker {
         }
     }
 
-    /// Frames to acknowledge now: `frame_id` and every older frame still waiting. KRDP processes
-    /// acks in order, so a frame the browser never reported (no output) is released too.
+    /// Frames to acknowledge to KRDP now because the browser decoded them: `frame_id` and every
+    /// older waiting frame (KRDP processes acks in order, so a frame the browser never reported is
+    /// released too), minus those already acked ahead.
     pub fn browser_decoded(&mut self, frame_id: u32) -> Vec<u32> {
-        let Some(i) = self.waiting.iter().position(|&(id, _)| id == frame_id) else {
+        let Some(i) = self.waiting.iter().position(|w| w.id == frame_id) else {
             return Vec::new();
         };
+        let mut due = Vec::new();
+        for w in self.waiting.drain(..=i) {
+            self.stats.acked += 1;
+            self.stats.ack_ms_total += w.sent.elapsed().as_secs_f64() * 1000.0;
+            if !w.acked_to_krdp {
+                due.push(w.id);
+            }
+        }
+        due
+    }
+
+    /// Waiting frames within the first `ACK_AHEAD` that may be acknowledged to KRDP already.
+    pub fn acks_due(&mut self) -> Vec<u32> {
         self.waiting
-            .drain(..=i)
-            .map(|(id, sent)| {
-                self.stats.acked += 1;
-                self.stats.ack_ms_total += sent.elapsed().as_secs_f64() * 1000.0;
-                id
+            .iter_mut()
+            .take(ACK_AHEAD)
+            .filter(|w| !w.acked_to_krdp)
+            .map(|w| {
+                w.acked_to_krdp = true;
+                w.id
             })
             .collect()
     }
@@ -286,8 +316,40 @@ mod tests {
     }
 
     #[test]
+    fn acks_ahead_up_to_window() {
+        // KRDP keeps only ~2 frames in flight against a localhost RTT, so waiting for the browser's
+        // round trip (~55 ms) capped the stream near 35 fps. Ack ahead, but only ACK_AHEAD frames.
+        assert_eq!(ACK_AHEAD, 6);
+        let mut t = FrameTracker::new();
+        for id in 1..=8 {
+            t.push_au(&[9]);
+            t.complete(id);
+        }
+        assert_eq!(t.acks_due(), vec![1, 2, 3, 4, 5, 6]);
+        assert!(t.acks_due().is_empty());
+        assert!(t.browser_decoded(1).is_empty(), "already acked ahead");
+        assert_eq!(
+            t.acks_due(),
+            vec![7],
+            "window slides as the browser catches up"
+        );
+    }
+
+    #[test]
+    fn browser_decoded_returns_frames_not_acked_ahead() {
+        let mut t = FrameTracker::new();
+        for id in 1..=8 {
+            t.push_au(&[9]);
+            t.complete(id);
+        }
+        t.acks_due();
+        assert_eq!(t.browser_decoded(8), vec![7, 8]);
+        assert_eq!(t.unacked(), 0);
+    }
+
+    #[test]
     fn unacked_frames_are_bounded() {
-        assert_eq!(MAX_UNACKED, 4);
+        assert_eq!(MAX_UNACKED, ACK_AHEAD + 2);
         let mut t = FrameTracker::new();
         for id in 0..MAX_UNACKED as u32 {
             t.push_au(&[9]);
