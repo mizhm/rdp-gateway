@@ -28,3 +28,13 @@ test("auto-repeat keydown does not duplicate", () => {
   h.key(0xe04b, true);
   assert.deepEqual(plain(h.releaseAll().keys), [0xe04b]);
 });
+
+test("resync releases all eight modifiers even if not tracked", () => {
+  const h = new HeldInputs();
+  h.key(0x1e, true);
+  const { keys } = plain(h.releaseAll({ modifiers: true }));
+  // Ctrl/Shift/Alt/Meta, left and right: the remote may think one is down after Alt+Tab
+  for (const m of [0x1d, 0xe01d, 0x2a, 0x36, 0x38, 0xe038, 0xe05b, 0xe05c]) assert.ok(keys.includes(m), m.toString(16));
+  assert.ok(keys.includes(0x1e));
+  assert.equal(new Set(keys).size, keys.length, "no duplicates");
+});

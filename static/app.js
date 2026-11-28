@@ -198,27 +198,43 @@ canvas.addEventListener(
   },
   { passive: false },
 );
+const inSession = () => $("session").style.display === "block";
+const recentKeys = []; // ?debug: what was sent, to tell "keys not reaching us" from "remote stuck"
+
+// Keys are captured for the whole page, not only the focused canvas: after Alt+Tab Firefox may
+// return focus to <body>. Keys typed in the address bar never reach the page, so they stay local.
 const onKey = (down) => (ev) => {
+  if (!inSession()) return;
   const code = SCANCODES[ev.code];
   if (code === undefined) return;
   held.key(code, down);
   send([4, ...le16(code), down ? 1 : 0]);
+  if (DEBUG) {
+    recentKeys.push(`${ev.code}${down ? "↓" : "↑"}`);
+    if (recentKeys.length > 5) recentKeys.shift();
+  }
+  // Also stops Firefox on Windows from focusing its menu bar when Alt is released.
   ev.preventDefault();
 };
-canvas.addEventListener("keydown", onKey(true));
-canvas.addEventListener("keyup", onKey(false));
+window.addEventListener("keydown", onKey(true), true);
+window.addEventListener("keyup", onKey(false), true);
 
 const held = new HeldInputs();
-function releaseHeld() {
-  const { keys, buttons } = held.releaseAll();
+// The OS swallows key-ups around Alt+Tab, so on every focus change release what we know is held
+// plus all modifiers: otherwise the remote keeps Alt down and typing turns into shortcuts.
+function resync() {
+  if (!inSession()) return;
+  const { keys, buttons } = held.releaseAll({ modifiers: true });
   for (const code of keys) send([4, ...le16(code), 0]);
   for (const b of buttons) send([2, b, 0]);
 }
-// Alt+Tab / tab switch: the OS swallows the key-ups, so release on the way out.
-canvas.addEventListener("blur", releaseHeld);
-window.addEventListener("blur", releaseHeld);
+window.addEventListener("blur", resync);
+window.addEventListener("focus", () => {
+  resync();
+  if (inSession()) canvas.focus();
+});
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) releaseHeld();
+  if (document.hidden) resync();
 });
 
 function enterFullscreen() {
@@ -266,7 +282,9 @@ if (DEBUG) {
   setInterval(() => {
     $("stats").textContent =
       `${stats.frames - last.frames} fps  ${(((stats.bytes - last.bytes) * 8) / 1e6).toFixed(1)} Mbit/s  ` +
-      `queue ${decoder ? decoder.decodeQueueSize : 0}`;
+      `queue ${decoder ? decoder.decodeQueueSize : 0}  ` +
+      `focus ${document.hasFocus() ? document.activeElement?.id || document.activeElement?.tagName : "outside"}  ` +
+      `keys ${recentKeys.join(" ")}`;
     last = { ...stats };
   }, 1000);
 }
