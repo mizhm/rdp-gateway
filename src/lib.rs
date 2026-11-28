@@ -1,15 +1,15 @@
 pub mod auth;
-pub mod bridge;
 pub mod cert;
 pub mod config;
+pub mod limiter;
 pub mod routes;
 
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use auth::{AccessVerifier, HttpJwksFetcher};
-use bridge::SessionLimiter;
 use config::{AuthMode, Config};
+use limiter::SessionLimiter;
 use routes::{AppState, router};
 
 pub async fn run() -> ExitCode {

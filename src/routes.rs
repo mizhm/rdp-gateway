@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use axum::Extension;
 use axum::Router;
@@ -13,10 +12,8 @@ use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::auth::{AccessVerifier, AuthError, Identity, check_origin, extract_token};
-use crate::bridge::{SessionLimiter, bridge};
 use crate::config::{AuthMode, Config};
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+use crate::limiter::SessionLimiter;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -107,24 +104,9 @@ async fn ws_handler(
         tracing::warn!("session limit reached");
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let email = identity
-        .map(|Extension(i)| i.email)
-        .unwrap_or_else(|| "-".into());
-    ws.protocols(["binary"])
-        .on_upgrade(move |socket| async move {
-            let _permit = permit;
-            let started = Instant::now();
-            tracing::info!(%email, "session opened");
-            let stats = bridge(socket, &state.config.rdp_target, CONNECT_TIMEOUT).await;
-            tracing::info!(
-                %email,
-                secs = started.elapsed().as_secs(),
-                bytes_up = stats.bytes_up,
-                bytes_down = stats.bytes_down,
-                reason = %stats.close_reason,
-                "session closed"
-            );
-        })
+    // Task 7 replaces this with the RDP session.
+    let _ = (permit, identity, ws);
+    StatusCode::NOT_IMPLEMENTED.into_response()
 }
 
 async fn echo_handler(headers: HeaderMap, ws: WebSocketUpgrade) -> Response {

@@ -9,8 +9,8 @@ use axum::http::{Request, StatusCode};
 use common::{AUD, FakeFetcher, TEAM, token};
 use futures_util::{SinkExt, StreamExt};
 use rdp_gateway::auth::{AccessVerifier, JwksFetcher};
-use rdp_gateway::bridge::SessionLimiter;
 use rdp_gateway::config::{AuthMode, Config};
+use rdp_gateway::limiter::SessionLimiter;
 use rdp_gateway::routes::{AppState, router};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -211,20 +211,6 @@ async fn ws_rejects_bad_origin() {
         .await
         .unwrap_err();
     assert_eq!(http_status(e), 403);
-}
-
-#[tokio::test]
-async fn ws_bridges_with_valid_token() {
-    let d = static_dir();
-    let addr = serve(state(
-        config(d.path(), &echo_target().await, false),
-        FakeFetcher::ok(),
-    ))
-    .await;
-    let mut ws = ws_connect(&addr, "/ws", &format!("http://{addr}"))
-        .await
-        .unwrap();
-    echo_once(&mut ws).await;
 }
 
 #[tokio::test]

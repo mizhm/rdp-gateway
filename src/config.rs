@@ -69,6 +69,11 @@ impl Config {
             (None, None) => None,
         };
 
+        // The gateway refuses to talk to an unpinned KRDP in every mode.
+        if cert_fingerprint.is_none() && !selftest_only {
+            return Err(ConfigError::Missing("RDP_CERT_PATH"));
+        }
+
         let team_domain = get("CF_ACCESS_TEAM_DOMAIN");
         let aud = get("CF_ACCESS_AUD");
         match auth_mode {
@@ -78,9 +83,6 @@ impl Config {
                 }
                 if aud.is_none() {
                     return Err(ConfigError::Missing("CF_ACCESS_AUD"));
-                }
-                if cert_fingerprint.is_none() && !selftest_only {
-                    return Err(ConfigError::Missing("RDP_CERT_PATH"));
                 }
             }
             AuthMode::None => {
@@ -142,6 +144,7 @@ mod tests {
     fn defaults_applied() {
         let c = load(&[
             ("RDP_TARGET", "h:3389"),
+            ("RDP_CERT_FINGERPRINT", "ab"),
             ("AUTH_MODE", "none"),
             ("LISTEN_ADDR", "127.0.0.1:8080"),
         ])
@@ -172,6 +175,7 @@ mod tests {
             ("AUTH_MODE", "none"),
             ("LISTEN_ADDR", "0.0.0.0:8080"),
             ("RDP_TARGET", "h:1"),
+            ("RDP_CERT_FINGERPRINT", "ab"),
         ]);
         assert!(matches!(r, Err(ConfigError::Unsafe(_))));
     }
@@ -197,11 +201,16 @@ mod tests {
     fn cloudflare_requires_team_aud_fp() {
         let r = load(&[
             ("RDP_TARGET", "h:1"),
+            ("RDP_CERT_FINGERPRINT", "ab"),
             ("CF_ACCESS_TEAM_DOMAIN", "t.cloudflareaccess.com"),
         ]);
         assert_eq!(r.unwrap_err(), ConfigError::Missing("CF_ACCESS_AUD"));
 
-        let r = load(&[("RDP_TARGET", "h:1"), ("CF_ACCESS_AUD", "AUD1")]);
+        let r = load(&[
+            ("RDP_TARGET", "h:1"),
+            ("CF_ACCESS_AUD", "AUD1"),
+            ("RDP_CERT_FINGERPRINT", "ab"),
+        ]);
         assert_eq!(
             r.unwrap_err(),
             ConfigError::Missing("CF_ACCESS_TEAM_DOMAIN")
@@ -219,6 +228,7 @@ mod tests {
     fn allowed_emails_parsed() {
         let c = load(&[
             ("RDP_TARGET", "h:1"),
+            ("RDP_CERT_FINGERPRINT", "ab"),
             ("AUTH_MODE", "none"),
             ("LISTEN_ADDR", "127.0.0.1:8080"),
             ("ALLOWED_EMAILS", " A@x.com, b@y.com ,"),
@@ -258,6 +268,22 @@ mod tests {
             ("RDP_CERT_PATH", "/nonexistent/krdp.crt"),
         ]);
         assert!(matches!(r, Err(ConfigError::Invalid("RDP_CERT_PATH", _))));
+    }
+
+    #[test]
+    fn fingerprint_required_in_none_mode() {
+        let r = load(&[
+            ("AUTH_MODE", "none"),
+            ("LISTEN_ADDR", "127.0.0.1:8080"),
+            ("RDP_TARGET", "h:1"),
+        ]);
+        assert_eq!(r.unwrap_err(), ConfigError::Missing("RDP_CERT_PATH"));
+    }
+
+    #[test]
+    fn selftest_needs_no_fingerprint() {
+        let c = load(&[("AUTH_MODE", "none"), ("SELFTEST_ONLY", "true")]).unwrap();
+        assert!(c.cert_fingerprint.is_none());
     }
 
     #[test]
