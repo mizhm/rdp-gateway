@@ -243,5 +243,5 @@ async fn static_files_revalidate() {
     let d = static_dir();
     let app = router(state(config(d.path(), "x:1", false), FakeFetcher::ok()));
     let r = get(app, "/index.html", Some(&token("me@x.com"))).await;
-    assert_eq!(r.headers()["cache-control"], "no-cache");
+    assert_eq!(r.headers()["cache-control"], "no-store");
 }

@@ -54,8 +54,9 @@ pub fn router(state: AppState) -> Router {
         .layer(header("cross-origin-opener-policy", "same-origin"))
         .layer(header("cross-origin-embedder-policy", "require-corp"))
         .layer(header("cross-origin-resource-policy", "same-origin"))
-        // Revalidate (cheap 304s) so a deploy never leaves a browser running a stale app.js.
-        .layer(header("cache-control", "no-cache"))
+        // Not stored by the browser or Cloudflare's edge (which caches .js by default): a deploy must
+        // never leave a browser running a stale app.js.
+        .layer(header("cache-control", "no-store"))
         .with_state(state)
 }
 
