@@ -14,12 +14,15 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use crate::auth::{AccessVerifier, AuthError, Identity, check_origin, extract_token};
 use crate::config::{AuthMode, Config};
 use crate::limiter::SessionLimiter;
+use crate::rdp::SessionFactory;
+use crate::rdp::protocol::SUBPROTOCOL;
 
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<Config>,
     pub verifier: Option<Arc<AccessVerifier>>,
     pub limiter: Arc<SessionLimiter>,
+    pub sessions: Arc<dyn SessionFactory>,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -104,9 +107,15 @@ async fn ws_handler(
         tracing::warn!("session limit reached");
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    // Task 7 replaces this with the RDP session.
-    let _ = (permit, identity, ws);
-    StatusCode::NOT_IMPLEMENTED.into_response()
+    let email = identity
+        .map(|Extension(i)| i.email)
+        .unwrap_or_else(|| "-".into());
+    let factory = state.sessions.clone();
+    ws.protocols([SUBPROTOCOL])
+        .on_upgrade(move |socket| async move {
+            let _permit = permit;
+            crate::ws::serve(socket, factory, email).await;
+        })
 }
 
 async fn echo_handler(headers: HeaderMap, ws: WebSocketUpgrade) -> Response {

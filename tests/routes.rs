@@ -41,6 +41,10 @@ fn state(cfg: Config, fetcher: Arc<dyn JwksFetcher>) -> AppState {
         limiter: Arc::new(SessionLimiter::new(cfg.max_sessions)),
         config: Arc::new(cfg),
         verifier: Some(Arc::new(verifier)),
+        sessions: Arc::new(rdp_gateway::rdp::RdpSessionFactory {
+            target: "127.0.0.1:1".into(),
+            fingerprint: FP.into(),
+        }),
     }
 }
 

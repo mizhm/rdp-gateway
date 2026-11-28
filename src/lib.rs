@@ -4,6 +4,7 @@ pub mod config;
 pub mod limiter;
 pub mod rdp;
 pub mod routes;
+pub mod ws;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -61,6 +62,10 @@ pub async fn run() -> ExitCode {
 
     let state = AppState {
         limiter: Arc::new(SessionLimiter::new(config.max_sessions)),
+        sessions: Arc::new(rdp::RdpSessionFactory {
+            target: config.rdp_target.clone(),
+            fingerprint: config.cert_fingerprint.clone().unwrap_or_default(),
+        }),
         config: Arc::new(config),
         verifier,
     };
