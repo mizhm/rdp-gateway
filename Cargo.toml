@@ -4,21 +4,34 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+anyhow = "1.0.105"
 axum = { version = "0.8.9", features = ["ws"] }
 futures-util = "0.3.34"
 hex = "0.4.3"
-jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
+ironrdp-blocking = "0.12"
+ironrdp-connector = "0.12"
+ironrdp-core = "0.3"
+ironrdp-dvc = "0.10"
+ironrdp-egfx = "0.5"
+ironrdp-graphics = "0.11"
+ironrdp-input = "0.9"
+ironrdp-pdu = "0.11"
+ironrdp-session = "0.13"
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["use_pem", "aws_lc_rs"] }
 pem = "4.0.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.2"
+sspi = { version = "0.23", default-features = false }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full"] }
 tower = "0.5.3"
 tower-http = { version = "0.7.1", features = ["fs", "set-header", "trace"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+x509-cert = { version = "0.3.1", features = ["std"] }
 
 [dev-dependencies]
 base64 = "0.23.1"
