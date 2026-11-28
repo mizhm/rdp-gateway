@@ -113,8 +113,10 @@ fn parse_or<T: std::str::FromStr>(
     raw.parse().map_err(|_| ConfigError::Invalid(key, raw))
 }
 
-fn read_fingerprint(_path: &str) -> Result<String, ConfigError> {
-    todo!("Task 2")
+fn read_fingerprint(path: &str) -> Result<String, ConfigError> {
+    let invalid = |e: String| ConfigError::Invalid("RDP_CERT_PATH", format!("{path}: {e}"));
+    let pem = std::fs::read_to_string(path).map_err(|e| invalid(e.to_string()))?;
+    crate::cert::fingerprint_from_pem(&pem).map_err(|e| invalid(e.to_string()))
 }
 
 #[cfg(test)]
@@ -220,6 +222,33 @@ mod tests {
     fn invalid_auth_mode() {
         let r = load(&[("RDP_TARGET", "h:1"), ("AUTH_MODE", "foo")]);
         assert!(matches!(r, Err(ConfigError::Invalid("AUTH_MODE", _))));
+    }
+
+    #[test]
+    fn cert_path_yields_fingerprint() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/krdp_test.crt");
+        let c = load(&[
+            ("RDP_TARGET", "h:1"),
+            ("CF_ACCESS_TEAM_DOMAIN", "t.cloudflareaccess.com"),
+            ("CF_ACCESS_AUD", "AUD1"),
+            ("RDP_CERT_PATH", path),
+        ])
+        .unwrap();
+        assert_eq!(
+            c.cert_fingerprint.as_deref(),
+            Some("3fee04990c0ec440bc84a7542585dfda6c957b1fa162cb3892d72c937bfb897a")
+        );
+    }
+
+    #[test]
+    fn cert_path_missing_file_is_invalid() {
+        let r = load(&[
+            ("RDP_TARGET", "h:1"),
+            ("AUTH_MODE", "none"),
+            ("LISTEN_ADDR", "127.0.0.1:8080"),
+            ("RDP_CERT_PATH", "/nonexistent/krdp.crt"),
+        ]);
+        assert!(matches!(r, Err(ConfigError::Invalid("RDP_CERT_PATH", _))));
     }
 
     #[test]
