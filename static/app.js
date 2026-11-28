@@ -35,7 +35,6 @@ const SCANCODES = {
 
 let ws = null;
 let decoder = null;
-const pendingFrames = []; // frame_ids of chunks handed to the decoder, in order
 const stats = { frames: 0, bytes: 0 };
 
 function showError(text) {
@@ -73,10 +72,10 @@ function createDecoder(sps, data) {
   decoder = new VideoDecoder({
     output(frame) {
       ctx.drawImage(frame, 0, 0);
-      frame.close();
       stats.frames++;
-      const id = pendingFrames.shift();
-      if (id !== undefined) send([6, ...le32(id)]);
+      // Each chunk carries its frame_id as timestamp, so the ack names exactly the frame shown.
+      send([6, ...le32(frame.timestamp)]);
+      frame.close();
     },
     error(e) {
       endSession(`Lỗi giải mã video: ${e.message || e}`);
@@ -99,14 +98,13 @@ function onVideo(view) {
     }
     createDecoder(sps, data);
   }
-  pendingFrames.push(frameId);
-  decoder.decode(
-    new EncodedVideoChunk({
-      type: findNal(data, 5) >= 0 ? "key" : "delta",
-      timestamp: performance.now() * 1000,
-      data,
-    }),
-  );
+  try {
+    decoder.decode(new EncodedVideoChunk({ type: findNal(data, 5) >= 0 ? "key" : "delta", timestamp: frameId, data }));
+  } catch (e) {
+    // A chunk the decoder refuses (e.g. a delta before the first keyframe) still releases KRDP.
+    console.warn("decode rejected frame", frameId, e);
+    send([6, ...le32(frameId)]);
+  }
 }
 
 async function onCursor(view) {
@@ -248,7 +246,7 @@ if (DEBUG) {
   setInterval(() => {
     $("stats").textContent =
       `${stats.frames - last.frames} fps  ${(((stats.bytes - last.bytes) * 8) / 1e6).toFixed(1)} Mbit/s  ` +
-      `unacked ${pendingFrames.length}`;
+      `queue ${decoder ? decoder.decodeQueueSize : 0}`;
     last = { ...stats };
   }, 1000);
 }

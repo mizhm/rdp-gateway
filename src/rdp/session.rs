@@ -254,8 +254,9 @@ fn session(
         loop {
             match input.try_recv() {
                 Ok(ClientMsg::FrameDecoded { frame_id }) => {
-                    if tracker.lock().expect("tracker").browser_decoded(frame_id) {
-                        send_ack(&mut stage, &mut framed, frame_id).map_err(|e| ended(&e))?;
+                    let acks = tracker.lock().expect("tracker").browser_decoded(frame_id);
+                    for id in acks {
+                        send_ack(&mut stage, &mut framed, id).map_err(|e| ended(&e))?;
                     }
                 }
                 Ok(msg) => ops.extend(to_operation(msg)),

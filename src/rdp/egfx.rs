@@ -53,13 +53,12 @@ impl FrameTracker {
         }
     }
 
-    pub fn browser_decoded(&mut self, frame_id: u32) -> bool {
+    /// Frames to acknowledge now: `frame_id` and every older frame still waiting. KRDP processes
+    /// acks in order, so a frame the browser never reported (no output) is released too.
+    pub fn browser_decoded(&mut self, frame_id: u32) -> Vec<u32> {
         match self.waiting.iter().position(|&id| id == frame_id) {
-            Some(i) => {
-                self.waiting.remove(i);
-                true
-            }
-            None => false,
+            Some(i) => self.waiting.drain(..=i).collect(),
+            None => Vec::new(),
         }
     }
 
@@ -182,9 +181,23 @@ mod tests {
             }
         );
         assert_eq!(t.unacked(), 1);
-        assert!(t.browser_decoded(3));
+        assert_eq!(t.browser_decoded(3), vec![3]);
         assert_eq!(t.unacked(), 0);
-        assert!(!t.browser_decoded(3));
+        assert!(t.browser_decoded(3).is_empty());
+    }
+
+    #[test]
+    fn browser_ack_also_acks_older_frames() {
+        // KRDP acks in order; a frame the browser never reported (no output) must not wedge the window.
+        let mut t = FrameTracker::new();
+        for id in [1, 2, 3] {
+            t.push_au(&[9]);
+            t.complete(id);
+        }
+        assert_eq!(t.browser_decoded(2), vec![1, 2]);
+        assert_eq!(t.unacked(), 1);
+        assert_eq!(t.browser_decoded(7), Vec::<u32>::new(), "unknown id acks nothing");
+        assert_eq!(t.browser_decoded(3), vec![3]);
     }
 
     #[test]
