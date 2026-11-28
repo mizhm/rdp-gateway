@@ -48,3 +48,15 @@ test("stale modifiers: held on our side but the browser says not pressed", () =>
   assert.deepEqual(plain(h.staleModifiers((m) => none[m])), [], "released once");
   assert.deepEqual(plain(h.releaseAll().keys), [0x1d], "Ctrl still tracked");
 });
+
+test("modifier key-down right after focus is the OS gesture's residue, not the user", () => {
+  const h = new HeldInputs();
+  h.noteFocus(1000);
+  // Alt+Tab back: Firefox delivers Alt↓ as it regains focus; the matching Alt↑ goes to Windows.
+  assert.equal(h.shouldForward(0x38, true, false, 1050), false);
+  assert.equal(h.shouldForward(0xe05b, true, false, 1100), false, "Windows key too");
+  assert.equal(h.shouldForward(0x1e, true, false, 1050), true, "ordinary keys always pass");
+  assert.equal(h.shouldForward(0x38, false, false, 1060), true, "key-ups always pass");
+  assert.equal(h.shouldForward(0x38, true, true, 1300), true, "auto-repeat = really held");
+  assert.equal(h.shouldForward(0x38, true, false, 1500), true, "later presses are real");
+});

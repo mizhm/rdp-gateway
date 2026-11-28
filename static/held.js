@@ -13,10 +13,25 @@ const MODIFIER_STATES = {
   Meta: [0xe05b, 0xe05c],
 };
 
+// After the window regains focus, Windows replays the modifier the user is still holding from
+// the Alt+Tab / Win gesture as a key-down, but delivers the key-up to itself. Forwarding it
+// leaves the remote with Alt (or Meta) stuck, and Firefox then reports altKey=true too.
+const FOCUS_RESIDUE_MS = 400;
+
 class HeldInputs {
   constructor() {
     this.keys = new Set();
     this.buttons = new Set();
+    this.focusedAt = -Infinity;
+  }
+
+  noteFocus(now) {
+    this.focusedAt = now;
+  }
+
+  shouldForward(scancode, down, repeat, now) {
+    const residue = down && !repeat && MODIFIER_SCANCODES.includes(scancode) && now - this.focusedAt < FOCUS_RESIDUE_MS;
+    return !residue;
   }
 
   key(scancode, down) {

@@ -213,6 +213,10 @@ const onKey = (down) => (ev) => {
   if (!inSession()) return;
   const code = SCANCODES[ev.code];
   if (code === undefined) return;
+  if (!held.shouldForward(code, down, ev.repeat, performance.now())) {
+    ev.preventDefault();
+    return;
+  }
   syncModifiers(ev);
   held.key(code, down);
   send([4, ...le16(code), down ? 1 : 0]);
@@ -237,6 +241,7 @@ function resync() {
 }
 window.addEventListener("blur", resync);
 window.addEventListener("focus", () => {
+  held.noteFocus(performance.now());
   resync();
   if (inSession()) canvas.focus();
 });

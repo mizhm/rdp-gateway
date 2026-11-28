@@ -308,7 +308,12 @@ fn session(
                         send_ack(&mut stage, &mut framed, id).map_err(|e| ended(&e))?;
                     }
                 }
-                Ok(msg) => ops.extend(to_operation(msg)),
+                Ok(msg) => {
+                    if let ClientMsg::Key { scancode, down } = msg {
+                        tracing::debug!(scancode = %format!("{scancode:#06x}"), down, "key");
+                    }
+                    ops.extend(to_operation(msg));
+                }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     shutdown(&stage, &mut framed);
