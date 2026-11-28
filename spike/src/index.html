@@ -1,0 +1,113 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>rdp spike</title>
+<style>
+  html, body { margin: 0; background: #000; color: #eee; font: 14px system-ui; }
+  #f { position: fixed; top: 1rem; left: 1rem; z-index: 2; background: #222; padding: 1rem; }
+  #c { display: block; width: 100vw; height: 100vh; object-fit: contain; }
+  #s { position: fixed; right: .5rem; top: .5rem; z-index: 2; background: rgba(0,0,0,.6); padding: .3rem .6rem; font: 12px monospace; }
+</style>
+<form id="f"><input id="u" placeholder="user" value="minh"> <input id="p" type="password" placeholder="password"> <button>Connect</button></form>
+<div id="s"></div>
+<canvas id="c" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+<script>
+const c = document.getElementById("c"), ctx = c.getContext("2d"), s = document.getElementById("s");
+let frames = 0, bytes = 0, dropped = 0, decoder = null, lastFrames = 0, lastBytes = 0;
+setInterval(() => {
+  s.textContent = `fps ${frames - lastFrames}  ${(((bytes - lastBytes) * 8) / 1e6).toFixed(1)} Mbit/s  queue ${decoder ? decoder.decodeQueueSize : 0}  dropped ${dropped}`;
+  window.__fps = frames - lastFrames;
+  lastFrames = frames; lastBytes = bytes;
+}, 1000);
+
+function hasNal(d, type) {
+  for (let i = 0; i + 3 < d.length; i++)
+    if (d[i] === 0 && d[i + 1] === 0 && d[i + 2] === 1 && (d[i + 3] & 0x1f) === type) return i + 3;
+  return -1;
+}
+
+function ensureDecoder(au) {
+  const sps = hasNal(au, 7);
+  if (decoder || sps < 0) return !!decoder;
+  const hex = (b) => b.toString(16).padStart(2, "0");
+  const codec = "avc1." + hex(au[sps + 1]) + hex(au[sps + 2]) + hex(au[sps + 3]);
+  decoder = new VideoDecoder({
+    output: (frame) => { ctx.drawImage(frame, 0, 0); frame.close(); frames++; },
+    error: (e) => { s.textContent = "decoder error " + e; decoder = null; },
+  });
+  decoder.configure({ codec, optimizeForLatency: true });
+  console.log("codec", codec);
+  return true;
+}
+
+document.getElementById("f").onsubmit = (ev) => {
+  ev.preventDefault();
+  const w = Math.round(innerWidth * devicePixelRatio), h = Math.round(innerHeight * devicePixelRatio);
+  c.width = w; c.height = h;
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  sock = ws;
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ user: document.getElementById("u").value, pass: document.getElementById("p").value, w, h }));
+    document.getElementById("p").value = "";
+    document.getElementById("f").style.display = "none";
+    c.focus();
+  };
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === "string") { s.textContent = "error: " + ev.data; return; }
+    const b = new Uint8Array(ev.data);
+    if (b[0] === 2) { const dv = new DataView(ev.data); c.width = dv.getUint16(1, true); c.height = dv.getUint16(3, true); return; }
+    const au = b.subarray(1);
+    bytes += au.length;
+    if (!ensureDecoder(au)) { dropped++; return; }
+    if (decoder.decodeQueueSize > 3 && hasNal(au, 5) < 0) { dropped++; return; }
+    decoder.decode(new EncodedVideoChunk({ type: hasNal(au, 5) >= 0 ? "key" : "delta", timestamp: performance.now() * 1000, data: au }));
+  };
+  ws.onclose = () => { s.textContent += "  [closed]"; };
+};
+
+// --- input (spike) ---
+// KeyboardEvent.code -> PC set 1 scancode; 0xE0xx marks extended keys.
+const SC = {
+  Escape:1, Digit1:2, Digit2:3, Digit3:4, Digit4:5, Digit5:6, Digit6:7, Digit7:8, Digit8:9, Digit9:10, Digit0:11,
+  Minus:12, Equal:13, Backspace:14, Tab:15, KeyQ:16, KeyW:17, KeyE:18, KeyR:19, KeyT:20, KeyY:21, KeyU:22, KeyI:23,
+  KeyO:24, KeyP:25, BracketLeft:26, BracketRight:27, Enter:28, ControlLeft:29, KeyA:30, KeyS:31, KeyD:32, KeyF:33,
+  KeyG:34, KeyH:35, KeyJ:36, KeyK:37, KeyL:38, Semicolon:39, Quote:40, Backquote:41, ShiftLeft:42, Backslash:43,
+  KeyZ:44, KeyX:45, KeyC:46, KeyV:47, KeyB:48, KeyN:49, KeyM:50, Comma:51, Period:52, Slash:53, ShiftRight:54,
+  NumpadMultiply:55, AltLeft:56, Space:57, CapsLock:58, F1:59, F2:60, F3:61, F4:62, F5:63, F6:64, F7:65, F8:66,
+  F9:67, F10:68, NumLock:69, ScrollLock:70, Numpad7:71, Numpad8:72, Numpad9:73, NumpadSubtract:74, Numpad4:75,
+  Numpad5:76, Numpad6:77, NumpadAdd:78, Numpad1:79, Numpad2:80, Numpad3:81, Numpad0:82, NumpadDecimal:83,
+  IntlBackslash:86, F11:87, F12:88,
+  NumpadEnter:0xE01C, ControlRight:0xE01D, NumpadDivide:0xE035, PrintScreen:0xE037, AltRight:0xE038,
+  Home:0xE047, ArrowUp:0xE048, PageUp:0xE049, ArrowLeft:0xE04B, ArrowRight:0xE04D, End:0xE04F, ArrowDown:0xE050,
+  PageDown:0xE051, Insert:0xE052, Delete:0xE053, MetaLeft:0xE05B, MetaRight:0xE05C, ContextMenu:0xE05D,
+};
+let sock = null;
+const send = (bytes) => { if (sock && sock.readyState === 1) sock.send(new Uint8Array(bytes)); };
+const le16 = (v) => [v & 0xff, (v >> 8) & 0xff];
+
+function toDesktop(ev) {
+  const r = c.getBoundingClientRect();
+  const scale = Math.min(r.width / c.width, r.height / c.height);
+  const ox = (r.width - c.width * scale) / 2, oy = (r.height - c.height * scale) / 2;
+  const clamp = (v, max) => Math.max(0, Math.min(max - 1, Math.round(v)));
+  return [clamp((ev.clientX - r.left - ox) / scale, c.width), clamp((ev.clientY - r.top - oy) / scale, c.height)];
+}
+c.addEventListener("pointermove", (ev) => { const [x, y] = toDesktop(ev); send([1, ...le16(x), ...le16(y)]); });
+const btn = (b) => (b === 1 ? 1 : b === 2 ? 2 : 0);
+c.addEventListener("pointerdown", (ev) => { c.focus(); c.setPointerCapture(ev.pointerId); const [x, y] = toDesktop(ev); send([1, ...le16(x), ...le16(y)]); send([2, btn(ev.button), 1]); ev.preventDefault(); });
+c.addEventListener("pointerup", (ev) => { send([2, btn(ev.button), 0]); ev.preventDefault(); });
+c.addEventListener("wheel", (ev) => {
+  // RDP wheel units: 120 per notch, positive = away from the user
+  const units = Math.max(-255, Math.min(255, Math.round(-ev.deltaY * (ev.deltaMode === 1 ? 40 : 1))));
+  if (units) send([3, ...le16(units & 0xffff)]);
+  ev.preventDefault();
+}, { passive: false });
+const key = (down) => (ev) => {
+  const code = SC[ev.code];
+  if (code === undefined) return;
+  send([4, ...le16(code), down ? 1 : 0]);
+  ev.preventDefault();
+};
+c.addEventListener("keydown", key(true));
+c.addEventListener("keyup", key(false));
+</script>

@@ -1,0 +1,28 @@
+[package]
+name = "spike"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+axum = { version = "0.8.9", features = ["ws"] }
+futures-util = "0.3.34"
+ironrdp-blocking = "0.12.0"
+ironrdp-connector = "0.12.0"
+ironrdp-core = "0.3.1"
+ironrdp-dvc = "0.10.0"
+ironrdp-egfx = "0.5.0"
+ironrdp-graphics = "0.11.0"
+ironrdp-input = "0.9.0"
+ironrdp-pdu = "0.11.0"
+ironrdp-session = "0.13.0"
+rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sspi = { version = "0.23", default-features = false }
+tokio = { version = "1.54.1", features = ["full"] }
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+x509-cert = { version = "0.3.1", features = ["std"] }
+
+[workspace]
