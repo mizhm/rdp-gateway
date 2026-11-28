@@ -15,6 +15,10 @@ echo "${FREERDP_SHA256}  freerdp.tar.gz" | sha256sum -c -
 tar xzf freerdp.tar.gz
 cd "freerdp-${FREERDP_VERSION}"
 
+# Firefox decodes H.264 to BGRX frames, which 3.33.1 drops (fixed differently on master).
+patch -p1 < /usr/local/share/rdp-gateway/0001-h264-webcodecs-rgb-frames.patch
+node /usr/local/share/rdp-gateway/test-h264-rgb.mjs libfreerdp/codec/h264_webcodecs.js
+
 scripts/emscripten.sh --with-simd
 
 mkdir -p "$OUT"

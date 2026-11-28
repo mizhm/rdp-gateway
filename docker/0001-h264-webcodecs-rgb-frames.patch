@@ -1,0 +1,55 @@
+--- a/libfreerdp/codec/h264_webcodecs.js
++++ b/libfreerdp/codec/h264_webcodecs.js
+@@ -24,6 +24,52 @@
+ {
+ 	const w = frame.visibleRect.width, h = frame.visibleRect.height;
+ 	const cw = (w + 1) >> 1, ch = (h + 1) >> 1;
++	/* Firefox returns RGB frames (BGRX); turn them back into BT.709 full range I420, the
++	 * inverse of what h264.c applies afterwards. Byte offsets of red, green and blue: */
++	const rgb = { RGBX: [0, 1, 2], RGBA: [0, 1, 2], BGRX: [2, 1, 0], BGRA: [2, 1, 0] }[frame.format];
++	if (rgb)
++	{
++		const tmp = new Uint8Array(frame.allocationSize());
++		return frame.copyTo(tmp).then((layout) => {
++			const heap = HEAPU8;
++			const [ri, gi, bi] = rgb;
++			const off = layout[0].offset, stride = layout[0].stride;
++			const clamp = (c) => (c < 0 ? 0 : (c > 255 ? 255 : c));
++			for (let r = 0; r < h; r++)
++			{
++				const src = off + r * stride, py = t.y + r * t.ys;
++				for (let x = 0; x < w; x++)
++				{
++					const s = src + 4 * x;
++					/* BT.709: Kr 0.2126, Kb 0.0722, 16 bit fixed point */
++					heap[py + x] = (13933 * tmp[s + ri] + 46871 * tmp[s + gi] + 4732 * tmp[s + bi] +
++					                32768) >> 16;
++				}
++			}
++			for (let r = 0; r < ch; r++)
++			{
++				const r0 = 2 * r, r1 = Math.min(r0 + 1, h - 1);
++				const pu = t.u + r * t.cs, pv = t.v + r * t.cs;
++				for (let x = 0; x < cw; x++)
++				{
++					const x0 = 2 * x, x1 = Math.min(x0 + 1, w - 1);
++					let R = 0, G = 0, B = 0;
++					for (const [yy, xx] of [[r0, x0], [r0, x1], [r1, x0], [r1, x1]])
++					{
++						const s = off + yy * stride + 4 * xx;
++						R += tmp[s + ri];
++						G += tmp[s + gi];
++						B += tmp[s + bi];
++					}
++					/* averages of the 2x2 block, scaled by 65536 / 4 */
++					const Y = 13933 * R + 46871 * G + 4732 * B;
++					heap[pu + x] = clamp(((B * 65536 - Y) * 0.5389 + 33685504) >> 18);
++					heap[pv + x] = clamp(((R * 65536 - Y) * 0.635 + 33685504) >> 18);
++				}
++			}
++			return 1;
++		});
++	}
+ 	if (frame.format === "I420")
+ 	{
+ 		const view = HEAPU8.subarray(t.y, t.v + t.cs * ch);
