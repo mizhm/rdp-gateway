@@ -5,42 +5,44 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Remote desktop</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 15px/1.5 system-ui, sans-serif; }
+    html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 15px/1.5 system-ui, sans-serif; overflow: hidden; }
     #login { max-width: 22rem; margin: 15vh auto 0; padding: 1.5rem; background: #1c1c1e; border-radius: 10px; }
     #login h1 { font-size: 1.2rem; margin: 0 0 1rem; }
     #login label { display: block; margin-top: .75rem; font-size: .9rem; color: #bbb; }
-    #login input { width: 100%; box-sizing: border-box; margin-top: .25rem; padding: .5rem; font: inherit;
+    #login input:not([type=checkbox]) { width: 100%; box-sizing: border-box; margin-top: .25rem; padding: .5rem; font: inherit;
                    background: #2c2c2e; color: #eee; border: 1px solid #3a3a3c; border-radius: 6px; }
+    #login label.check { display: flex; gap: .5rem; align-items: center; color: #ddd; }
     #login button { margin-top: 1.25rem; width: 100%; padding: .6rem; font: inherit; font-weight: 600;
                     background: #0a84ff; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
     #login button:disabled { opacity: .5; cursor: default; }
-    #login label.check { display: flex; gap: .5rem; align-items: center; color: #ddd; }
-    #login label.check input { width: auto; margin: 0; }
     #message { margin-top: 1rem; color: #ff6961; white-space: pre-wrap; min-height: 1.5em; }
-    #session { display: none; position: fixed; inset: 0; }
-    #canvas { display: block; width: 100vw; height: 100vh; outline: none; object-fit: contain; background: #000; }
+    #session { display: none; position: fixed; inset: 0; background: #000; }
+    #canvas { display: block; width: 100vw; height: 100vh; object-fit: contain; outline: none; }
     #toolbar { position: fixed; top: 0; left: 50%; transform: translate(-50%, -85%); transition: transform .15s;
-               display: flex; gap: .5rem; padding: .35rem .6rem; background: rgba(28,28,30,.9); border-radius: 0 0 8px 8px; }
+               display: flex; gap: .5rem; padding: .35rem .6rem; background: rgba(28,28,30,.9); border-radius: 0 0 8px 8px; z-index: 2; }
     #toolbar:hover { transform: translate(-50%, 0); }
     #toolbar button { font: inherit; font-size: .85rem; padding: .25rem .6rem; background: #3a3a3c; color: #eee;
                       border: 0; border-radius: 5px; cursor: pointer; }
+    #stats { display: none; position: fixed; right: .5rem; top: .5rem; z-index: 2; padding: .2rem .5rem;
+             background: rgba(0,0,0,.6); font: 12px monospace; }
   </style>
 </head>
 <body>
   <form id="login" autocomplete="off">
     <h1>Remote desktop</h1>
-    <label>User <input id="user" name="user" required autocapitalize="off" spellcheck="false"></label>
-    <label>Mật khẩu <input id="pass" name="pass" type="password" required></label>
+    <label>User <input id="user" required autocapitalize="off" spellcheck="false"></label>
+    <label>Mật khẩu <input id="pass" type="password" required></label>
     <label class="check"><input id="fs" type="checkbox" checked> Toàn màn hình (nét nhất)</label>
-    <button id="connect" type="submit" disabled>Kết nối</button>
+    <button id="connect" type="submit">Kết nối</button>
     <div id="message"></div>
   </form>
   <div id="session">
-    <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+    <canvas id="canvas" tabindex="0"></canvas>
     <div id="toolbar">
       <button id="fullscreen" type="button">Toàn màn hình</button>
       <button id="disconnect" type="button">Ngắt kết nối</button>
     </div>
+    <div id="stats"></div>
   </div>
   <script src="app.js"></script>
 </body>
