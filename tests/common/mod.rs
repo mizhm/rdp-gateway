@@ -12,7 +12,11 @@ const KEY_JWK: &str = include_str!("../fixtures/test_rsa.jwk.json");
 
 pub fn jwk(kid: &str) -> Jwk {
     let v: serde_json::Value = serde_json::from_str(KEY_JWK).unwrap();
-    Jwk { kid: kid.into(), n: v["n"].as_str().unwrap().into(), e: v["e"].as_str().unwrap().into() }
+    Jwk {
+        kid: kid.into(),
+        n: v["n"].as_str().unwrap().into(),
+        e: v["e"].as_str().unwrap().into(),
+    }
 }
 
 pub fn token(email: &str) -> String {
@@ -26,7 +30,12 @@ pub fn token(email: &str) -> String {
     });
     let mut h = Header::new(Algorithm::RS256);
     h.kid = Some("k1".into());
-    encode(&h, &claims, &EncodingKey::from_rsa_pem(KEY.as_bytes()).unwrap()).unwrap()
+    encode(
+        &h,
+        &claims,
+        &EncodingKey::from_rsa_pem(KEY.as_bytes()).unwrap(),
+    )
+    .unwrap()
 }
 
 pub struct FakeFetcher(pub Mutex<Result<Vec<Jwk>, String>>);
@@ -42,7 +51,12 @@ impl FakeFetcher {
 
 impl JwksFetcher for FakeFetcher {
     fn fetch(&self) -> JwksFuture<'_> {
-        let r = self.0.lock().unwrap().clone().map_err(AuthError::JwksUnavailable);
+        let r = self
+            .0
+            .lock()
+            .unwrap()
+            .clone()
+            .map_err(AuthError::JwksUnavailable);
         Box::pin(async move { r })
     }
 }

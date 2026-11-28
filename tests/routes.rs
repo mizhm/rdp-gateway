@@ -95,7 +95,10 @@ async fn ws_connect(
     let mut req = format!("ws://{addr}{path}").into_client_request().unwrap();
     let h = req.headers_mut();
     h.insert("origin", origin.parse().unwrap());
-    h.insert("cf-access-jwt-assertion", token("me@x.com").parse().unwrap());
+    h.insert(
+        "cf-access-jwt-assertion",
+        token("me@x.com").parse().unwrap(),
+    );
     h.insert("sec-websocket-protocol", "binary".parse().unwrap());
     tokio_tungstenite::connect_async(req).await.map(|(s, _)| s)
 }
@@ -113,7 +116,11 @@ where
     <S as futures_util::Sink<Message>>::Error: std::fmt::Debug,
 {
     ws.send(Message::Binary(vec![7, 8].into())).await.unwrap();
-    let m = tokio::time::timeout(Duration::from_secs(5), ws.next()).await.unwrap().unwrap().unwrap();
+    let m = tokio::time::timeout(Duration::from_secs(5), ws.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
     assert_eq!(m, Message::Binary(vec![7, 8].into()));
 }
 
@@ -128,9 +135,22 @@ async fn healthz_no_auth() {
 async fn static_requires_token() {
     let d = static_dir();
     let st = state(config(d.path(), "x:1", false), FakeFetcher::ok());
-    assert_eq!(get(router(st.clone()), "/index.html", None).await.status(), 401);
-    assert_eq!(get(router(st.clone()), "/index.html", Some("garbage")).await.status(), 401);
-    assert_eq!(get(router(st), "/index.html", Some(&token("me@x.com"))).await.status(), 200);
+    assert_eq!(
+        get(router(st.clone()), "/index.html", None).await.status(),
+        401
+    );
+    assert_eq!(
+        get(router(st.clone()), "/index.html", Some("garbage"))
+            .await
+            .status(),
+        401
+    );
+    assert_eq!(
+        get(router(st), "/index.html", Some(&token("me@x.com")))
+            .await
+            .status(),
+        200
+    );
 }
 
 #[tokio::test]
@@ -171,22 +191,39 @@ async fn config_json_exposes_fingerprint() {
 async fn jwks_unavailable_maps_to_503() {
     let d = static_dir();
     let app = router(state(config(d.path(), "x:1", false), FakeFetcher::down()));
-    assert_eq!(get(app, "/index.html", Some(&token("me@x.com"))).await.status(), 503);
+    assert_eq!(
+        get(app, "/index.html", Some(&token("me@x.com")))
+            .await
+            .status(),
+        503
+    );
 }
 
 #[tokio::test]
 async fn ws_rejects_bad_origin() {
     let d = static_dir();
-    let addr = serve(state(config(d.path(), &echo_target().await, false), FakeFetcher::ok())).await;
-    let e = ws_connect(&addr, "/ws", "https://evil.com").await.unwrap_err();
+    let addr = serve(state(
+        config(d.path(), &echo_target().await, false),
+        FakeFetcher::ok(),
+    ))
+    .await;
+    let e = ws_connect(&addr, "/ws", "https://evil.com")
+        .await
+        .unwrap_err();
     assert_eq!(http_status(e), 403);
 }
 
 #[tokio::test]
 async fn ws_bridges_with_valid_token() {
     let d = static_dir();
-    let addr = serve(state(config(d.path(), &echo_target().await, false), FakeFetcher::ok())).await;
-    let mut ws = ws_connect(&addr, "/ws", &format!("http://{addr}")).await.unwrap();
+    let addr = serve(state(
+        config(d.path(), &echo_target().await, false),
+        FakeFetcher::ok(),
+    ))
+    .await;
+    let mut ws = ws_connect(&addr, "/ws", &format!("http://{addr}"))
+        .await
+        .unwrap();
     echo_once(&mut ws).await;
 }
 
@@ -195,7 +232,10 @@ async fn ws_disabled_in_selftest() {
     let d = static_dir();
     let addr = serve(state(config(d.path(), "", true), FakeFetcher::ok())).await;
     let origin = format!("http://{addr}");
-    assert_eq!(http_status(ws_connect(&addr, "/ws", &origin).await.unwrap_err()), 404);
+    assert_eq!(
+        http_status(ws_connect(&addr, "/ws", &origin).await.unwrap_err()),
+        404
+    );
     let mut ws = ws_connect(&addr, "/selftest/echo", &origin).await.unwrap();
     echo_once(&mut ws).await;
 

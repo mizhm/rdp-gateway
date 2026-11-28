@@ -33,7 +33,11 @@ pub enum ConfigError {
 
 impl Config {
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Config, ConfigError> {
-        let get = |k: &str| get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        let get = |k: &str| {
+            get(k)
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        };
 
         let listen_addr: SocketAddr = parse_or(&get, "LISTEN_ADDR", "0.0.0.0:8080")?;
         let auth_mode = match get("AUTH_MODE").as_deref() {
@@ -96,7 +100,9 @@ impl Config {
             team_domain,
             aud,
             allowed_emails,
-            static_dir: get("STATIC_DIR").unwrap_or_else(|| "/app/static".into()).into(),
+            static_dir: get("STATIC_DIR")
+                .unwrap_or_else(|| "/app/static".into())
+                .into(),
             cert_fingerprint,
             max_sessions,
             selftest_only,
@@ -196,7 +202,10 @@ mod tests {
         assert_eq!(r.unwrap_err(), ConfigError::Missing("CF_ACCESS_AUD"));
 
         let r = load(&[("RDP_TARGET", "h:1"), ("CF_ACCESS_AUD", "AUD1")]);
-        assert_eq!(r.unwrap_err(), ConfigError::Missing("CF_ACCESS_TEAM_DOMAIN"));
+        assert_eq!(
+            r.unwrap_err(),
+            ConfigError::Missing("CF_ACCESS_TEAM_DOMAIN")
+        );
 
         let r = load(&[
             ("RDP_TARGET", "h:1"),

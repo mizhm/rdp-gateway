@@ -63,7 +63,10 @@ async fn gateway(target: String, max: usize) -> (String, Arc<SessionLimiter>) {
     let limiter = Arc::new(SessionLimiter::new(max));
     let app = Router::new()
         .route("/ws", get(ws_handler))
-        .with_state(TestState { limiter: limiter.clone(), target });
+        .with_state(TestState {
+            limiter: limiter.clone(),
+            target,
+        });
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}/ws", l.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
@@ -75,7 +78,12 @@ where
     S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
 {
     loop {
-        match timeout(Duration::from_secs(5), ws.next()).await.unwrap().unwrap().unwrap() {
+        match timeout(Duration::from_secs(5), ws.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap()
+        {
             Message::Binary(b) => return b.to_vec(),
             Message::Ping(_) | Message::Pong(_) => continue,
             other => panic!("unexpected {other:?}"),
@@ -98,7 +106,9 @@ async fn echo_roundtrip_binary() {
     let (target, _) = echo_server().await;
     let (url, _) = gateway(target, 2).await;
     let (mut ws, _) = tokio_tungstenite::connect_async(url).await.unwrap();
-    ws.send(Message::Binary(vec![0, 1, 2, 255].into())).await.unwrap();
+    ws.send(Message::Binary(vec![0, 1, 2, 255].into()))
+        .await
+        .unwrap();
     assert_eq!(next_binary(&mut ws).await, vec![0, 1, 2, 255]);
 }
 
@@ -123,7 +133,9 @@ async fn large_transfer_integrity() {
 
     let sender = tokio::spawn(async move {
         for chunk in data.chunks(16 * 1024) {
-            tx.send(Message::Binary(chunk.to_vec().into())).await.unwrap();
+            tx.send(Message::Binary(chunk.to_vec().into()))
+                .await
+                .unwrap();
         }
         tx
     });
@@ -136,7 +148,7 @@ async fn large_transfer_integrity() {
     })
     .await
     .expect("10 MiB echoed within 10s");
-    sender.await.unwrap();
+    let _tx = sender.await.unwrap();
     assert_eq!(received.len(), total);
     assert_eq!(Sha256::digest(&received), sent_hash);
 }
@@ -158,7 +170,11 @@ async fn target_refused_closes_fast() {
     drop(dead);
     let (url, limiter) = gateway(target, 2).await;
     let (mut ws, _) = tokio_tungstenite::connect_async(url).await.unwrap();
-    let msg = timeout(Duration::from_secs(6), ws.next()).await.unwrap().unwrap().unwrap();
+    let msg = timeout(Duration::from_secs(6), ws.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
     match msg {
         Message::Close(Some(f)) => {
             assert_eq!(u16::from(f.code), 1011);
@@ -178,7 +194,10 @@ async fn client_drop_closes_tcp() {
     assert_eq!(next_binary(&mut ws).await, vec![1]);
     // Drop the underlying TCP stream without a close handshake, like a killed tab.
     drop(ws);
-    timeout(Duration::from_secs(2), eof.recv()).await.expect("target saw EOF").unwrap();
+    timeout(Duration::from_secs(2), eof.recv())
+        .await
+        .expect("target saw EOF")
+        .unwrap();
     wait_until(|| limiter.active() == 0).await;
 }
 
@@ -193,7 +212,10 @@ async fn target_close_closes_client() {
     let (url, limiter) = gateway(target, 2).await;
     let (mut ws, _) = tokio_tungstenite::connect_async(url).await.unwrap();
     let msg = timeout(Duration::from_secs(5), ws.next()).await.unwrap();
-    assert!(matches!(msg, Some(Ok(Message::Close(_))) | None | Some(Err(_))));
+    assert!(matches!(
+        msg,
+        Some(Ok(Message::Close(_))) | None | Some(Err(_))
+    ));
     wait_until(|| limiter.active() == 0).await;
 }
 
@@ -205,7 +227,9 @@ async fn limit_enforced() {
     first.send(Message::Binary(vec![1].into())).await.unwrap();
     assert_eq!(next_binary(&mut first).await, vec![1]);
 
-    let err = tokio_tungstenite::connect_async(url.clone()).await.unwrap_err();
+    let err = tokio_tungstenite::connect_async(url.clone())
+        .await
+        .unwrap_err();
     match err {
         tokio_tungstenite::tungstenite::Error::Http(r) => assert_eq!(r.status(), 503),
         other => panic!("expected HTTP 503, got {other:?}"),

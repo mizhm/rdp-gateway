@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use axum::Extension;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket};
 use axum::extract::{Request, State, WebSocketUpgrade};
@@ -8,7 +9,6 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Json, Redirect, Response};
 use axum::routing::get;
-use axum::Extension;
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -43,7 +43,10 @@ pub fn router(state: AppState) -> Router {
     };
 
     app.fallback_service(ServeDir::new(&state.config.static_dir))
-        .layer(middleware::from_fn_with_state(state.clone(), require_access))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_access,
+        ))
         // Registered after the auth layer so health checks need no token.
         .route("/healthz", get(|| async { "ok" }))
         // SharedArrayBuffer (FreeRDP's pthreads) only exists in cross-origin isolated pages.
@@ -104,21 +107,24 @@ async fn ws_handler(
         tracing::warn!("session limit reached");
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let email = identity.map(|Extension(i)| i.email).unwrap_or_else(|| "-".into());
-    ws.protocols(["binary"]).on_upgrade(move |socket| async move {
-        let _permit = permit;
-        let started = Instant::now();
-        tracing::info!(%email, "session opened");
-        let stats = bridge(socket, &state.config.rdp_target, CONNECT_TIMEOUT).await;
-        tracing::info!(
-            %email,
-            secs = started.elapsed().as_secs(),
-            bytes_up = stats.bytes_up,
-            bytes_down = stats.bytes_down,
-            reason = %stats.close_reason,
-            "session closed"
-        );
-    })
+    let email = identity
+        .map(|Extension(i)| i.email)
+        .unwrap_or_else(|| "-".into());
+    ws.protocols(["binary"])
+        .on_upgrade(move |socket| async move {
+            let _permit = permit;
+            let started = Instant::now();
+            tracing::info!(%email, "session opened");
+            let stats = bridge(socket, &state.config.rdp_target, CONNECT_TIMEOUT).await;
+            tracing::info!(
+                %email,
+                secs = started.elapsed().as_secs(),
+                bytes_up = stats.bytes_up,
+                bytes_down = stats.bytes_down,
+                reason = %stats.close_reason,
+                "session closed"
+            );
+        })
 }
 
 async fn echo_handler(headers: HeaderMap, ws: WebSocketUpgrade) -> Response {

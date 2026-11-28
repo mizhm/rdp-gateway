@@ -17,7 +17,10 @@ pub struct SessionPermit(#[allow(dead_code)] OwnedSemaphorePermit);
 
 impl SessionLimiter {
     pub fn new(max: usize) -> Self {
-        Self { max, sem: Arc::new(Semaphore::new(max)) }
+        Self {
+            max,
+            sem: Arc::new(Semaphore::new(max)),
+        }
     }
 
     pub fn try_acquire(&self) -> Option<SessionPermit> {
@@ -38,7 +41,7 @@ pub struct BridgeStats {
 
 const READ_BUF: usize = 64 * 1024;
 
-pub async fn bridge(mut ws: WebSocket, target: &str, connect_timeout: Duration) -> BridgeStats {
+pub async fn bridge(ws: WebSocket, target: &str, connect_timeout: Duration) -> BridgeStats {
     let mut stats = BridgeStats::default();
     let tcp = match tokio::time::timeout(connect_timeout, TcpStream::connect(target)).await {
         Ok(Ok(s)) => s,
@@ -106,5 +109,8 @@ async fn refuse(mut ws: WebSocket, mut stats: BridgeStats, reason: String) -> Br
 }
 
 fn close(code: u16, reason: &'static str) -> Message {
-    Message::Close(Some(CloseFrame { code, reason: reason.into() }))
+    Message::Close(Some(CloseFrame {
+        code,
+        reason: reason.into(),
+    }))
 }
