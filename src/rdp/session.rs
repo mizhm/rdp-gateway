@@ -43,11 +43,19 @@ impl<E: std::fmt::Display> From<(ErrorCode, E)> for Failure {
 pub fn run(
     target: &str,
     fingerprint: &str,
+    handshake_timeout: Duration,
     login: Login,
     events: Sender<ServerMsg>,
     input: Receiver<ClientMsg>,
 ) {
-    match session(target, fingerprint, login, &events, &input) {
+    match session(
+        target,
+        fingerprint,
+        handshake_timeout,
+        login,
+        &events,
+        &input,
+    ) {
         Ok(()) => tracing::info!("rdp session closed"),
         Err(Failure(code, detail)) => {
             tracing::warn!(?code, %detail, "rdp session failed");
@@ -172,6 +180,7 @@ fn connect_tcp(target: &str) -> Result<TcpStream, Failure> {
 fn session(
     target: &str,
     fingerprint: &str,
+    handshake_timeout: Duration,
     login: Login,
     events: &Sender<ServerMsg>,
     input: &Receiver<ClientMsg>,
@@ -180,6 +189,20 @@ fn session(
     let socket = tcp
         .try_clone()
         .map_err(|e| (ErrorCode::TargetUnreachable, e))?;
+    let started = std::time::Instant::now();
+    socket
+        .set_read_timeout(Some(handshake_timeout))
+        .and_then(|()| socket.set_write_timeout(Some(handshake_timeout)))
+        .map_err(|e| (ErrorCode::TargetUnreachable, e))?;
+    // A handshake step failing after the timeout means the target accepted TCP but never answered.
+    let handshake_failed = |e: &dyn std::fmt::Display| {
+        let code = if started.elapsed() >= handshake_timeout {
+            ErrorCode::TargetUnreachable
+        } else {
+            ErrorCode::SessionEnded
+        };
+        Failure(code, e.to_string())
+    };
     let client_addr = tcp
         .local_addr()
         .map_err(|e| (ErrorCode::TargetUnreachable, e))?;
@@ -199,9 +222,12 @@ fn session(
 
     let mut framed = ironrdp_blocking::Framed::new(tcp);
     let should_upgrade = ironrdp_blocking::connect_begin(&mut framed, &mut connector)
-        .map_err(|e| (ErrorCode::SessionEnded, e))?;
-    let (tls_stream, server_public_key) =
-        tls_upgrade(framed.into_inner_no_leftover(), fingerprint)?;
+        .map_err(|e| handshake_failed(&e))?;
+    let (tls_stream, server_public_key) = tls_upgrade(framed.into_inner_no_leftover(), fingerprint)
+        .map_err(|Failure(code, detail)| match code {
+            ErrorCode::CertMismatch => Failure(code, detail),
+            _ => handshake_failed(&detail),
+        })?;
     let upgraded = ironrdp_blocking::mark_as_upgraded(should_upgrade, &mut connector);
     let mut framed = ironrdp_blocking::Framed::new(tls_stream);
     let outcome = ironrdp_blocking::connect_finalize(
@@ -213,7 +239,7 @@ fn session(
         server_public_key,
         None,
     )
-    .map_err(|e| (ErrorCode::SessionEnded, e))?;
+    .map_err(|e| handshake_failed(&e))?;
     let ConnectionOutcome::Connected(result) = outcome else {
         return Err(Failure(
             ErrorCode::SessionEnded,
@@ -243,6 +269,7 @@ fn session(
 
     socket
         .set_read_timeout(Some(POLL_INTERVAL))
+        .and_then(|()| socket.set_write_timeout(None))
         .map_err(|e| (ErrorCode::SessionEnded, e))?;
     let mut db = ironrdp_input::Database::new();
     let mut reported_dvc_error = false;

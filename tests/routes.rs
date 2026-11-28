@@ -44,6 +44,7 @@ fn state(cfg: Config, fetcher: Arc<dyn JwksFetcher>) -> AppState {
         sessions: Arc::new(rdp_gateway::rdp::RdpSessionFactory {
             target: "127.0.0.1:1".into(),
             fingerprint: FP.into(),
+            handshake_timeout: std::time::Duration::from_secs(1),
         }),
     }
 }

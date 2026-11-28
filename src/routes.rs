@@ -113,8 +113,7 @@ async fn ws_handler(
     let factory = state.sessions.clone();
     ws.protocols([SUBPROTOCOL])
         .on_upgrade(move |socket| async move {
-            let _permit = permit;
-            crate::ws::serve(socket, factory, email).await;
+            crate::ws::serve(socket, factory, email, permit).await;
         })
 }
 

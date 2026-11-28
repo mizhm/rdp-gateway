@@ -67,6 +67,7 @@ pub async fn run() -> ExitCode {
         sessions: Arc::new(rdp::RdpSessionFactory {
             target: config.rdp_target.clone(),
             fingerprint: config.cert_fingerprint.clone().unwrap_or_default(),
+            handshake_timeout: std::time::Duration::from_secs(15),
         }),
         config: Arc::new(config),
         verifier,

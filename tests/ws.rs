@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use rdp_gateway::config::{AuthMode, Config};
-use rdp_gateway::limiter::SessionLimiter;
+use rdp_gateway::limiter::{SessionLimiter, SessionPermit};
 use rdp_gateway::rdp::protocol::{ClientMsg, ErrorCode, Login, ServerMsg};
 use rdp_gateway::rdp::{SessionFactory, SessionHandle};
 use rdp_gateway::routes::{AppState, router};
@@ -17,6 +17,7 @@ struct FakeSession {
     login: Login,
     events: tokio::sync::mpsc::Sender<ServerMsg>,
     input: std::sync::mpsc::Receiver<ClientMsg>,
+    _permit: SessionPermit,
 }
 
 #[derive(Default)]
@@ -25,13 +26,14 @@ struct FakeFactory {
 }
 
 impl SessionFactory for FakeFactory {
-    fn start(&self, login: Login) -> SessionHandle {
+    fn start(&self, login: Login, permit: SessionPermit) -> SessionHandle {
         let (events_tx, events) = tokio::sync::mpsc::channel(16);
         let (input, input_rx) = std::sync::mpsc::channel();
         self.sessions.lock().unwrap().push(FakeSession {
             login,
             events: events_tx,
             input: input_rx,
+            _permit: permit,
         });
         SessionHandle { events, input }
     }
@@ -202,13 +204,21 @@ async fn ws_close_ends_session() {
     assert_eq!(g.limiter.active(), 1);
     ws.close(None).await.unwrap();
     drop(ws);
-    let r = tokio::task::spawn_blocking(move || s.input.recv_timeout(Duration::from_secs(2)))
+    let FakeSession {
+        input,
+        _permit: permit,
+        ..
+    } = s;
+    let r = tokio::task::spawn_blocking(move || input.recv_timeout(Duration::from_secs(2)))
         .await
         .unwrap();
     assert!(
         matches!(r, Err(std::sync::mpsc::RecvTimeoutError::Disconnected)),
         "{r:?}"
     );
+    // The slot belongs to the RDP connection, not the socket: held until the session itself ends.
+    assert_eq!(g.limiter.active(), 1);
+    drop(permit);
     for _ in 0..100 {
         if g.limiter.active() == 0 {
             return;

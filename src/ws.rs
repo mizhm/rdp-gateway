@@ -6,12 +6,18 @@ use std::time::{Duration, Instant};
 use axum::extract::ws::{Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 
+use crate::limiter::SessionPermit;
 use crate::rdp::SessionFactory;
 use crate::rdp::protocol::{ClientMsg, Frame, ServerMsg, parse_login};
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
 
-pub async fn serve(mut socket: WebSocket, factory: Arc<dyn SessionFactory>, email: String) {
+pub async fn serve(
+    mut socket: WebSocket,
+    factory: Arc<dyn SessionFactory>,
+    email: String,
+    permit: SessionPermit,
+) {
     let login = match tokio::time::timeout(LOGIN_TIMEOUT, socket.recv()).await {
         Ok(Some(Ok(Message::Text(text)))) => parse_login(&text),
         _ => None,
@@ -24,7 +30,7 @@ pub async fn serve(mut socket: WebSocket, factory: Arc<dyn SessionFactory>, emai
 
     let started = Instant::now();
     tracing::info!(%email, user = %login.user, "session opened");
-    let handle = factory.start(login);
+    let handle = factory.start(login, permit);
     let (mut events, input) = (handle.events, handle.input);
     let (mut sink, mut stream) = socket.split();
 

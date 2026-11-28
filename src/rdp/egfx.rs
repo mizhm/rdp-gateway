@@ -196,7 +196,11 @@ mod tests {
         }
         assert_eq!(t.browser_decoded(2), vec![1, 2]);
         assert_eq!(t.unacked(), 1);
-        assert_eq!(t.browser_decoded(7), Vec::<u32>::new(), "unknown id acks nothing");
+        assert_eq!(
+            t.browser_decoded(7),
+            Vec::<u32>::new(),
+            "unknown id acks nothing"
+        );
         assert_eq!(t.browser_decoded(3), vec![3]);
     }
 
