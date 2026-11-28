@@ -2,6 +2,7 @@ pub mod auth;
 pub mod cert;
 pub mod config;
 pub mod limiter;
+pub mod rdp;
 pub mod routes;
 
 use std::process::ExitCode;
