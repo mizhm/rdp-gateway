@@ -4,6 +4,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use ironrdp_dvc::{DvcClientProcessor, DvcMessage, DvcProcessor};
 use ironrdp_egfx::client::GraphicsPipelineHandler;
@@ -30,7 +31,25 @@ pub enum GfxEvent {
 #[derive(Default)]
 pub struct FrameTracker {
     current: Vec<u8>,
-    waiting: VecDeque<u32>,
+    /// Frames sent to the browser and not yet reported decoded, with the time they were sent.
+    waiting: VecDeque<(u32, Instant)>,
+    stats: Accumulated,
+}
+
+#[derive(Default)]
+struct Accumulated {
+    frames: u32,
+    acked: u32,
+    ack_ms_total: f64,
+}
+
+/// Video pacing over one reporting window.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FrameStats {
+    pub frames: u32,
+    pub acked: u32,
+    /// Mean time from sending a frame to the browser until it reported the frame decoded.
+    pub mean_ack_ms: f64,
 }
 
 impl FrameTracker {
@@ -46,7 +65,8 @@ impl FrameTracker {
         if self.current.is_empty() {
             return FrameEvent::AckNow(frame_id);
         }
-        self.waiting.push_back(frame_id);
+        self.waiting.push_back((frame_id, Instant::now()));
+        self.stats.frames += 1;
         FrameEvent::Video {
             frame_id,
             data: std::mem::take(&mut self.current),
@@ -56,14 +76,35 @@ impl FrameTracker {
     /// Frames to acknowledge now: `frame_id` and every older frame still waiting. KRDP processes
     /// acks in order, so a frame the browser never reported (no output) is released too.
     pub fn browser_decoded(&mut self, frame_id: u32) -> Vec<u32> {
-        match self.waiting.iter().position(|&id| id == frame_id) {
-            Some(i) => self.waiting.drain(..=i).collect(),
-            None => Vec::new(),
-        }
+        let Some(i) = self.waiting.iter().position(|&(id, _)| id == frame_id) else {
+            return Vec::new();
+        };
+        self.waiting
+            .drain(..=i)
+            .map(|(id, sent)| {
+                self.stats.acked += 1;
+                self.stats.ack_ms_total += sent.elapsed().as_secs_f64() * 1000.0;
+                id
+            })
+            .collect()
     }
 
     pub fn unacked(&self) -> usize {
         self.waiting.len()
+    }
+
+    pub fn take_stats(&mut self) -> FrameStats {
+        let s = std::mem::take(&mut self.stats);
+        let mean_ack_ms = if s.acked == 0 {
+            0.0
+        } else {
+            s.ack_ms_total / f64::from(s.acked)
+        };
+        FrameStats {
+            frames: s.frames,
+            acked: s.acked,
+            mean_ack_ms,
+        }
     }
 }
 
@@ -202,6 +243,23 @@ mod tests {
             "unknown id acks nothing"
         );
         assert_eq!(t.browser_decoded(3), vec![3]);
+    }
+
+    #[test]
+    fn stats_count_frames_and_ack_latency() {
+        let mut t = FrameTracker::new();
+        for id in [1, 2] {
+            t.push_au(&[9]);
+            t.complete(id);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        t.browser_decoded(2);
+        let s = t.take_stats();
+        assert_eq!(s.frames, 2);
+        assert_eq!(s.acked, 2);
+        assert!(s.mean_ack_ms >= 20.0, "{}", s.mean_ack_ms);
+        let s = t.take_stats();
+        assert_eq!((s.frames, s.acked), (0, 0), "stats reset after take");
     }
 
     #[test]

@@ -171,11 +171,17 @@ canvas.addEventListener("pointerdown", (ev) => {
   canvas.focus();
   canvas.setPointerCapture(ev.pointerId);
   sendMove(ev);
-  if (ev.button <= 4) send([2, ev.button, 1]);
+  if (ev.button <= 4) {
+    held.button(ev.button, true);
+    send([2, ev.button, 1]);
+  }
   ev.preventDefault();
 });
 canvas.addEventListener("pointerup", (ev) => {
-  if (ev.button <= 4) send([2, ev.button, 0]);
+  if (ev.button <= 4) {
+    held.button(ev.button, false);
+    send([2, ev.button, 0]);
+  }
   ev.preventDefault();
 });
 canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
@@ -195,11 +201,25 @@ canvas.addEventListener(
 const onKey = (down) => (ev) => {
   const code = SCANCODES[ev.code];
   if (code === undefined) return;
+  held.key(code, down);
   send([4, ...le16(code), down ? 1 : 0]);
   ev.preventDefault();
 };
 canvas.addEventListener("keydown", onKey(true));
 canvas.addEventListener("keyup", onKey(false));
+
+const held = new HeldInputs();
+function releaseHeld() {
+  const { keys, buttons } = held.releaseAll();
+  for (const code of keys) send([4, ...le16(code), 0]);
+  for (const b of buttons) send([2, b, 0]);
+}
+// Alt+Tab / tab switch: the OS swallows the key-ups, so release on the way out.
+canvas.addEventListener("blur", releaseHeld);
+window.addEventListener("blur", releaseHeld);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) releaseHeld();
+});
 
 function enterFullscreen() {
   if (!document.documentElement.requestFullscreen) return Promise.resolve();

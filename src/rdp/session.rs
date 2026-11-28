@@ -29,6 +29,8 @@ type Framed = ironrdp_blocking::Framed<TlsStream>;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Bounds how long pending input waits while the screen is idle.
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
+/// How often video pacing (fps, browser ack latency) is logged.
+const STATS_INTERVAL: Duration = Duration::from_secs(10);
 const LOGIN_FAILED: &str = "Đăng nhập thất bại hoặc phiên bị ngắt";
 
 /// A failure the browser should see, with the code it maps to.
@@ -273,9 +275,23 @@ fn session(
         .map_err(|e| (ErrorCode::SessionEnded, e))?;
     let mut db = ironrdp_input::Database::new();
     let mut reported_dvc_error = false;
+    let mut last_stats = std::time::Instant::now();
     let ended = |e: &dyn std::fmt::Display| Failure(ErrorCode::SessionEnded, e.to_string());
 
     loop {
+        if last_stats.elapsed() >= STATS_INTERVAL {
+            let mut t = tracker.lock().expect("tracker");
+            let s = t.take_stats();
+            let secs = last_stats.elapsed().as_secs_f64();
+            tracing::info!(
+                fps = format!("{:.1}", f64::from(s.frames) / secs),
+                ack_ms = format!("{:.0}", s.mean_ack_ms),
+                unacked = t.unacked(),
+                "video stats"
+            );
+            last_stats = std::time::Instant::now();
+        }
+
         // Browser → KRDP: input and frame acknowledgements.
         let mut ops = Vec::new();
         loop {
