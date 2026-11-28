@@ -7,6 +7,7 @@ use rdp_gateway::limiter::{SessionLimiter, SessionPermit};
 use rdp_gateway::rdp::protocol::{ClientMsg, ErrorCode, Login, ServerMsg};
 use rdp_gateway::rdp::{SessionFactory, SessionHandle};
 use rdp_gateway::routes::{AppState, router};
+use rdp_gateway::ws::Keepalive;
 use tokio::net::TcpListener;
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
@@ -83,6 +84,11 @@ async fn gateway() -> Gateway {
         verifier: None,
         limiter: limiter.clone(),
         sessions: factory.clone(),
+        keepalive: Keepalive {
+            ping_interval: Duration::from_millis(100),
+            idle_limit: Duration::from_millis(400),
+            send_timeout: Duration::from_millis(400),
+        },
     };
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap().to_string();
@@ -119,10 +125,16 @@ async fn login(ws: &mut Client) {
 }
 
 async fn next(ws: &mut Client) -> Option<Message> {
-    timeout(Duration::from_secs(3), ws.next())
-        .await
-        .expect("message within 3s")
-        .and_then(Result::ok)
+    // Browsers answer pings below the page; skip them here too.
+    loop {
+        let msg = timeout(Duration::from_secs(3), ws.next())
+            .await
+            .expect("message within 3s")
+            .and_then(Result::ok);
+        if !matches!(msg, Some(Message::Ping(_) | Message::Pong(_))) {
+            return msg;
+        }
+    }
 }
 
 fn recv_input(s: &FakeSession) -> ClientMsg {
@@ -257,4 +269,40 @@ async fn subprotocol_negotiated() {
     let g = gateway().await;
     let (_ws, resp) = connect(&g).await;
     assert_eq!(resp.headers()["sec-websocket-protocol"], "rdpgw.v1");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn silent_client_is_dropped() {
+    // A client that never reads (so never answers pings) and never sends, like a laptop gone to sleep.
+    let g = gateway().await;
+    let (mut ws, _) = connect(&g).await;
+    login(&mut ws).await;
+    let s = g.factory.take().await;
+    let r = tokio::task::spawn_blocking(move || s.input.recv_timeout(Duration::from_secs(3)))
+        .await
+        .unwrap();
+    assert!(
+        matches!(r, Err(std::sync::mpsc::RecvTimeoutError::Disconnected)),
+        "{r:?}"
+    );
+    drop(ws);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn responsive_client_survives_idle_limit() {
+    let g = gateway().await;
+    let (mut ws, _) = connect(&g).await;
+    login(&mut ws).await;
+    let s = g.factory.take().await;
+    // Reading lets tungstenite answer the server's pings automatically.
+    let reader = tokio::spawn(async move {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(1);
+        while tokio::time::timeout_at(deadline, ws.next()).await.is_ok() {}
+        ws
+    });
+    let mut ws = reader.await.unwrap();
+    ws.send(Message::Binary(vec![1, 3, 0, 4, 0].into()))
+        .await
+        .unwrap();
+    assert_eq!(recv_input(&s), ClientMsg::Move { x: 3, y: 4 });
 }

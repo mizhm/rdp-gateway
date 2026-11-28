@@ -46,6 +46,7 @@ fn state(cfg: Config, fetcher: Arc<dyn JwksFetcher>) -> AppState {
             fingerprint: FP.into(),
             handshake_timeout: std::time::Duration::from_secs(1),
         }),
+        keepalive: Default::default(),
     }
 }
 

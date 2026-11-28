@@ -23,6 +23,7 @@ pub struct AppState {
     pub verifier: Option<Arc<AccessVerifier>>,
     pub limiter: Arc<SessionLimiter>,
     pub sessions: Arc<dyn SessionFactory>,
+    pub keepalive: crate::ws::Keepalive,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -111,9 +112,10 @@ async fn ws_handler(
         .map(|Extension(i)| i.email)
         .unwrap_or_else(|| "-".into());
     let factory = state.sessions.clone();
+    let keepalive = state.keepalive;
     ws.protocols([SUBPROTOCOL])
         .on_upgrade(move |socket| async move {
-            crate::ws::serve(socket, factory, email, permit).await;
+            crate::ws::serve(socket, factory, email, permit, keepalive).await;
         })
 }
 

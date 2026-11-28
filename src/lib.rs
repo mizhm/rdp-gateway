@@ -71,6 +71,7 @@ pub async fn run() -> ExitCode {
         }),
         config: Arc::new(config),
         verifier,
+        keepalive: Default::default(),
     };
     if let Err(e) = axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown())
