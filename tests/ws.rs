@@ -172,11 +172,9 @@ async fn bad_login_closes_without_session() {
     for m in bad {
         let (mut ws, _) = connect(&g).await;
         ws.send(m).await.unwrap();
-        loop {
-            match next(&mut ws).await {
-                None | Some(Message::Close(_)) => break,
-                Some(other) => panic!("unexpected {other:?}"),
-            }
+        match next(&mut ws).await {
+            None | Some(Message::Close(_)) => {}
+            Some(other) => panic!("unexpected {other:?}"),
         }
     }
     assert_eq!(g.factory.started(), 0);
