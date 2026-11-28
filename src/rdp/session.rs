@@ -285,6 +285,7 @@ fn session(
             let secs = last_stats.elapsed().as_secs_f64();
             tracing::info!(
                 fps = format!("{:.1}", f64::from(s.frames) / secs),
+                mbit_s = format!("{:.1}", s.bytes as f64 * 8.0 / secs / 1e6),
                 ack_ms = format!("{:.0}", s.mean_ack_ms),
                 unacked = t.unacked(),
                 "video stats"

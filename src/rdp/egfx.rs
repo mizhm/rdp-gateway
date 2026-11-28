@@ -50,6 +50,7 @@ struct Waiting {
 #[derive(Default)]
 struct Accumulated {
     frames: u32,
+    bytes: u64,
     acked: u32,
     ack_ms_total: f64,
 }
@@ -58,6 +59,7 @@ struct Accumulated {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FrameStats {
     pub frames: u32,
+    pub bytes: u64,
     pub acked: u32,
     /// Mean time from sending a frame to the browser until it reported the frame decoded.
     pub mean_ack_ms: f64,
@@ -82,6 +84,7 @@ impl FrameTracker {
             acked_to_krdp: false,
         });
         self.stats.frames += 1;
+        self.stats.bytes += self.current.len() as u64;
         FrameEvent::Video {
             frame_id,
             data: std::mem::take(&mut self.current),
@@ -132,6 +135,7 @@ impl FrameTracker {
         };
         FrameStats {
             frames: s.frames,
+            bytes: s.bytes,
             acked: s.acked,
             mean_ack_ms,
         }
@@ -286,6 +290,7 @@ mod tests {
         t.browser_decoded(2);
         let s = t.take_stats();
         assert_eq!(s.frames, 2);
+        assert_eq!(s.bytes, 2, "one byte per frame");
         assert_eq!(s.acked, 2);
         assert!(s.mean_ack_ms >= 20.0, "{}", s.mean_ack_ms);
         let s = t.take_stats();
