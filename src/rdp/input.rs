@@ -32,7 +32,7 @@ pub fn to_operation(msg: ClientMsg) -> Option<Operation> {
                 Operation::KeyReleased(sc)
             }
         }
-        ClientMsg::FrameDecoded { .. } => return None,
+        ClientMsg::FrameDecoded { .. } | ClientMsg::Focus { .. } => return None,
     };
     Some(op)
 }

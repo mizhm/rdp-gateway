@@ -153,7 +153,8 @@ async fn login_then_video_and_input() {
         s.login,
         Login {
             user: "minh".into(),
-            pass: "pw".into()
+            pass: "pw".into(),
+            build: String::new(),
         }
     );
 

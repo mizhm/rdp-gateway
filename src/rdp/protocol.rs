@@ -6,15 +6,36 @@ pub const SUBPROTOCOL: &str = "rdpgw.v1";
 pub struct Login {
     pub user: String,
     pub pass: String,
+    /// Client page version, logged to spot browsers running a stale cached app.js.
+    #[serde(default)]
+    pub build: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClientMsg {
-    Move { x: u16, y: u16 },
-    Button { button: u8, down: bool },
-    Wheel { vertical: bool, units: i16 },
-    Key { scancode: u16, down: bool },
-    FrameDecoded { frame_id: u32 },
+    Move {
+        x: u16,
+        y: u16,
+    },
+    Button {
+        button: u8,
+        down: bool,
+    },
+    Wheel {
+        vertical: bool,
+        units: i16,
+    },
+    Key {
+        scancode: u16,
+        down: bool,
+    },
+    FrameDecoded {
+        frame_id: u32,
+    },
+    /// Diagnostic only: the page's window lost (false) or regained (true) focus.
+    Focus {
+        focused: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -90,6 +111,7 @@ impl ClientMsg {
             6 if b.len() == 5 => ClientMsg::FrameDecoded {
                 frame_id: u32::from_le_bytes(b[1..5].try_into().ok()?),
             },
+            7 if b.len() == 2 => ClientMsg::Focus { focused: flag(1)? },
             _ => return None,
         };
         Some(msg)
@@ -185,6 +207,14 @@ mod tests {
             ClientMsg::decode(&[6, 1, 0, 0, 0]),
             Some(ClientMsg::FrameDecoded { frame_id: 1 })
         );
+        assert_eq!(
+            ClientMsg::decode(&[7, 0]),
+            Some(ClientMsg::Focus { focused: false })
+        );
+        assert_eq!(
+            ClientMsg::decode(&[7, 1]),
+            Some(ClientMsg::Focus { focused: true })
+        );
     }
 
     #[test]
@@ -261,8 +291,13 @@ mod tests {
             parse_login(r#"{"user":"minh","pass":"pw"}"#),
             Some(Login {
                 user: "minh".into(),
-                pass: "pw".into()
+                pass: "pw".into(),
+                build: String::new()
             })
+        );
+        assert_eq!(
+            parse_login(r#"{"user":"minh","pass":"pw","build":"b1"}"#).map(|l| l.build),
+            Some("b1".to_string())
         );
         for bad in [
             "{}",

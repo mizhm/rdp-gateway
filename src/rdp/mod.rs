@@ -70,6 +70,7 @@ mod tests {
         Login {
             user: "u".into(),
             pass: "p".into(),
+            build: String::new(),
         }
     }
 

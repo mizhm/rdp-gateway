@@ -4,6 +4,8 @@ const $ = (id) => document.getElementById(id);
 const canvas = $("canvas");
 const ctx = canvas.getContext("2d");
 const DEBUG = new URLSearchParams(location.search).has("debug");
+// Sent at login and logged by the gateway, to tell a stale cached page from a real bug.
+const BUILD = "2026-11-29.focus-diag";
 
 const ERRORS = {
   auth_failed: "Đăng nhập thất bại hoặc phiên bị ngắt.",
@@ -239,8 +241,12 @@ function resync() {
   for (const code of keys) send([4, ...le16(code), 0]);
   for (const b of buttons) send([2, b, 0]);
 }
-window.addEventListener("blur", resync);
+window.addEventListener("blur", () => {
+  send([7, 0]);
+  resync();
+});
 window.addEventListener("focus", () => {
+  send([7, 1]);
   held.noteFocus(performance.now());
   resync();
   if (inSession()) canvas.focus();
@@ -259,7 +265,7 @@ function connect(user, pass) {
   ws = new WebSocket(`${scheme}${location.host}/ws`, "rdpgw.v1");
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
-    ws.send(JSON.stringify({ user, pass }));
+    ws.send(JSON.stringify({ user, pass, build: BUILD }));
     $("login").style.display = "none";
     $("session").style.display = "block";
     canvas.focus();

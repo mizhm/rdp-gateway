@@ -309,8 +309,12 @@ fn session(
                     }
                 }
                 Ok(msg) => {
-                    if let ClientMsg::Key { scancode, down } = msg {
-                        tracing::debug!(scancode = %format!("{scancode:#06x}"), down, "key");
+                    match msg {
+                        ClientMsg::Key { scancode, down } => {
+                            tracing::debug!(scancode = %format!("{scancode:#06x}"), down, "key")
+                        }
+                        ClientMsg::Focus { focused } => tracing::debug!(focused, "page focus"),
+                        _ => {}
                     }
                     ops.extend(to_operation(msg));
                 }

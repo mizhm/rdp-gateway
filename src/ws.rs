@@ -50,7 +50,12 @@ pub async fn serve(
     };
 
     let started = Instant::now();
-    tracing::info!(%email, user = %login.user, "session opened");
+    let client = if login.build.is_empty() {
+        "unknown (stale page?)"
+    } else {
+        login.build.as_str()
+    };
+    tracing::info!(%email, user = %login.user, client, "session opened");
     let handle = factory.start(login, permit);
     let (mut events, input) = (handle.events, handle.input);
     let (mut sink, mut stream) = socket.split();
