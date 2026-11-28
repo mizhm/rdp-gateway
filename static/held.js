@@ -5,6 +5,13 @@
 // explicitly or the remote keeps e.g. Alt pressed and every later key becomes a shortcut.
 // Left/right Ctrl, Shift, Alt, Meta as set-1 scancodes.
 const MODIFIER_SCANCODES = [0x1d, 0xe01d, 0x2a, 0x36, 0x38, 0xe038, 0xe05b, 0xe05c];
+// KeyboardEvent/PointerEvent getModifierState() names for each modifier's scancodes.
+const MODIFIER_STATES = {
+  Control: [0x1d, 0xe01d],
+  Shift: [0x2a, 0x36],
+  Alt: [0x38, 0xe038],
+  Meta: [0xe05b, 0xe05c],
+};
 
 class HeldInputs {
   constructor() {
@@ -20,6 +27,20 @@ class HeldInputs {
   button(button, down) {
     if (down) this.buttons.add(button);
     else this.buttons.delete(button);
+  }
+
+  // Modifiers we hold that the browser reports as not pressed (`isPressed(name)` is e.g.
+  // ev.getModifierState). Every input event carries the real modifier state, so this catches
+  // key-ups the OS swallowed (Alt+Tab) at the next mouse move or key press.
+  staleModifiers(isPressed) {
+    const stale = [];
+    for (const [name, codes] of Object.entries(MODIFIER_STATES)) {
+      if (isPressed(name)) continue;
+      for (const code of codes) {
+        if (this.keys.delete(code)) stale.push(code);
+      }
+    }
+    return stale;
   }
 
   // `modifiers: true` also releases every modifier we did not see pressed: after Alt+Tab the page

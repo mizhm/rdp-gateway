@@ -36,7 +36,7 @@ pub fn router(state: AppState) -> Router {
         app = app.route("/config.json", get(config_json));
     }
 
-    let isolation = |name: &'static str, value: &'static str| {
+    let header = |name: &'static str, value: &'static str| {
         SetResponseHeaderLayer::overriding(
             HeaderName::from_static(name),
             HeaderValue::from_static(value),
@@ -51,9 +51,11 @@ pub fn router(state: AppState) -> Router {
         // Registered after the auth layer so health checks need no token.
         .route("/healthz", get(|| async { "ok" }))
         // SharedArrayBuffer (FreeRDP's pthreads) only exists in cross-origin isolated pages.
-        .layer(isolation("cross-origin-opener-policy", "same-origin"))
-        .layer(isolation("cross-origin-embedder-policy", "require-corp"))
-        .layer(isolation("cross-origin-resource-policy", "same-origin"))
+        .layer(header("cross-origin-opener-policy", "same-origin"))
+        .layer(header("cross-origin-embedder-policy", "require-corp"))
+        .layer(header("cross-origin-resource-policy", "same-origin"))
+        // Revalidate (cheap 304s) so a deploy never leaves a browser running a stale app.js.
+        .layer(header("cache-control", "no-cache"))
         .with_state(state)
 }
 

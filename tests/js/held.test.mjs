@@ -38,3 +38,13 @@ test("resync releases all eight modifiers even if not tracked", () => {
   assert.ok(keys.includes(0x1e));
   assert.equal(new Set(keys).size, keys.length, "no duplicates");
 });
+
+test("stale modifiers: held on our side but the browser says not pressed", () => {
+  const h = new HeldInputs();
+  h.key(0x38, true); // Alt↓ delivered while Alt+Tab-ing back; its key-up went to Windows
+  h.key(0x1d, true); // Ctrl genuinely held
+  const none = { Alt: false, Control: true, Shift: false, Meta: false };
+  assert.deepEqual(plain(h.staleModifiers((m) => none[m])), [0x38]);
+  assert.deepEqual(plain(h.staleModifiers((m) => none[m])), [], "released once");
+  assert.deepEqual(plain(h.releaseAll().keys), [0x1d], "Ctrl still tracked");
+});

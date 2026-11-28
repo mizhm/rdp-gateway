@@ -160,7 +160,13 @@ function toDesktop(ev) {
   return [clamp((ev.clientX - r.left - ox) / scale, canvas.width), clamp((ev.clientY - r.top - oy) / scale, canvas.height)];
 }
 
+// Release modifiers the remote thinks are down but this event says are not (see HeldInputs).
+function syncModifiers(ev) {
+  for (const code of held.staleModifiers((m) => ev.getModifierState(m))) send([4, ...le16(code), 0]);
+}
+
 function sendMove(ev) {
+  syncModifiers(ev);
   const [x, y] = toDesktop(ev);
   send([1, ...le16(x), ...le16(y)]);
 }
@@ -207,6 +213,7 @@ const onKey = (down) => (ev) => {
   if (!inSession()) return;
   const code = SCANCODES[ev.code];
   if (code === undefined) return;
+  syncModifiers(ev);
   held.key(code, down);
   send([4, ...le16(code), down ? 1 : 0]);
   if (DEBUG) {

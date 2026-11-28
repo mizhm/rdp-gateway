@@ -236,3 +236,12 @@ async fn ws_disabled_in_selftest() {
     assert!(r.status().is_redirection());
     assert_eq!(r.headers()["location"], "/selftest.html");
 }
+
+#[tokio::test]
+async fn static_files_revalidate() {
+    // After a deploy the browser must not keep running a stale app.js.
+    let d = static_dir();
+    let app = router(state(config(d.path(), "x:1", false), FakeFetcher::ok()));
+    let r = get(app, "/index.html", Some(&token("me@x.com"))).await;
+    assert_eq!(r.headers()["cache-control"], "no-cache");
+}
