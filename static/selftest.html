@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>rdp-gateway selftest</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f; }
+    table { border-collapse: collapse; width: 100%; }
+    td { padding: .4rem .6rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+    td:first-child { width: 14rem; font-weight: 600; }
+    .PASS { color: #0a7a32; } .FAIL { color: #c0151b; } .RUN { color: #8a6d00; }
+    code { font-size: 13px; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h1>Kiểm tra trình duyệt và mạng</h1>
+  <p>Trang này kiểm tra những gì FreeRDP chạy trong trình duyệt cần. Hãy để trang mở khoảng 2 phút cho tới khi mọi dòng xong, rồi chụp lại toàn bộ bảng.</p>
+  <table id="results"></table>
+  <script src="selftest.js"></script>
+</body>
+</html>
