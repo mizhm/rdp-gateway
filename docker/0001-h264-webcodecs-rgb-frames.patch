@@ -14,37 +14,37 @@
 +			const heap = HEAPU8;
 +			const [ri, gi, bi] = rgb;
 +			const off = layout[0].offset, stride = layout[0].stride;
-+			const clamp = (c) => (c < 0 ? 0 : (c > 255 ? 255 : c));
-+			for (let r = 0; r < h; r++)
-+			{
-+				const src = off + r * stride, py = t.y + r * t.ys;
-+				for (let x = 0; x < w; x++)
-+				{
-+					const s = src + 4 * x;
-+					/* BT.709: Kr 0.2126, Kb 0.0722, 16 bit fixed point */
-+					heap[py + x] = (13933 * tmp[s + ri] + 46871 * tmp[s + gi] + 4732 * tmp[s + bi] +
-+					                32768) >> 16;
-+				}
-+			}
++			/* one 2x2 block per step, no allocations: this runs on the main thread per frame */
 +			for (let r = 0; r < ch; r++)
 +			{
-+				const r0 = 2 * r, r1 = Math.min(r0 + 1, h - 1);
++				const r0 = 2 * r, r1 = r0 + 1 < h ? r0 + 1 : r0;
++				const s0 = off + r0 * stride, s1 = off + r1 * stride;
++				const y0 = t.y + r0 * t.ys, y1 = t.y + r1 * t.ys;
 +				const pu = t.u + r * t.cs, pv = t.v + r * t.cs;
 +				for (let x = 0; x < cw; x++)
 +				{
-+					const x0 = 2 * x, x1 = Math.min(x0 + 1, w - 1);
-+					let R = 0, G = 0, B = 0;
-+					for (const [yy, xx] of [[r0, x0], [r0, x1], [r1, x0], [r1, x1]])
-+					{
-+						const s = off + yy * stride + 4 * xx;
-+						R += tmp[s + ri];
-+						G += tmp[s + gi];
-+						B += tmp[s + bi];
-+					}
-+					/* averages of the 2x2 block, scaled by 65536 / 4 */
-+					const Y = 13933 * R + 46871 * G + 4732 * B;
-+					heap[pu + x] = clamp(((B * 65536 - Y) * 0.5389 + 33685504) >> 18);
-+					heap[pv + x] = clamp(((R * 65536 - Y) * 0.635 + 33685504) >> 18);
++					const x0 = 2 * x, x1 = x0 + 1 < w ? x0 + 1 : x0;
++					const a = 4 * x0, b = 4 * x1;
++					const R00 = tmp[s0 + a + ri], G00 = tmp[s0 + a + gi], B00 = tmp[s0 + a + bi];
++					const R01 = tmp[s0 + b + ri], G01 = tmp[s0 + b + gi], B01 = tmp[s0 + b + bi];
++					const R10 = tmp[s1 + a + ri], G10 = tmp[s1 + a + gi], B10 = tmp[s1 + a + bi];
++					const R11 = tmp[s1 + b + ri], G11 = tmp[s1 + b + gi], B11 = tmp[s1 + b + bi];
++					/* BT.709: Kr 0.2126, Kb 0.0722, 16 bit fixed point */
++					const L00 = 13933 * R00 + 46871 * G00 + 4732 * B00;
++					const L01 = 13933 * R01 + 46871 * G01 + 4732 * B01;
++					const L10 = 13933 * R10 + 46871 * G10 + 4732 * B10;
++					const L11 = 13933 * R11 + 46871 * G11 + 4732 * B11;
++					heap[y0 + x0] = (L00 + 32768) >> 16;
++					heap[y0 + x1] = (L01 + 32768) >> 16;
++					heap[y1 + x0] = (L10 + 32768) >> 16;
++					heap[y1 + x1] = (L11 + 32768) >> 16;
++					/* sums of the block, so scaled by 65536 * 4 */
++					const R = R00 + R01 + R10 + R11, B = B00 + B01 + B10 + B11;
++					const Y = L00 + L01 + L10 + L11;
++					const cb = ((B * 65536 - Y) * 0.5389 + 33685504) >> 18;
++					const cr = ((R * 65536 - Y) * 0.635 + 33685504) >> 18;
++					heap[pu + x] = cb < 0 ? 0 : (cb > 255 ? 255 : cb);
++					heap[pv + x] = cr < 0 ? 0 : (cr > 255 ? 255 : cr);
 +				}
 +			}
 +			return 1;

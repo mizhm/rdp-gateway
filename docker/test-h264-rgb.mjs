@@ -58,3 +58,18 @@ const bad = bgrxFrame(2, 2, () => [0, 0, 0]);
 bad.format = "I422";
 assert.equal(await h264_wc_copy(bad, { y: 0, u: 0, v: 0, ys: 2, cs: 1 }), -4);
 console.log("all ok");
+
+// Runs on the browser main thread once per frame: a 1080p frame must convert well within a frame
+// budget (an allocating inner loop took ~250 ms in Firefox).
+{
+  const w = 1920, h = 1080;
+  globalThis.HEAPU8 = new Uint8Array(w * h * 2 + 64);
+  const frame = bgrxFrame(w, h, (x, r) => [x & 255, r & 255, (x ^ r) & 255]);
+  const t = { y: 0, u: w * h, v: w * h + (w * h) / 4, ys: w, cs: w / 2 };
+  for (let i = 0; i < 3; i++) await h264_wc_copy(frame, t);
+  const n = 5, t0 = performance.now();
+  for (let i = 0; i < n; i++) await h264_wc_copy(frame, t);
+  const ms = (performance.now() - t0) / n;
+  console.log(`1080p BGRX -> I420: ${ms.toFixed(1)} ms`);
+  assert.ok(ms < 80, `1080p conversion too slow: ${ms.toFixed(1)} ms`);
+}
