@@ -30,10 +30,15 @@ async function loadConfig() {
   $("user").focus();
 }
 
-function rdpArgs(user, pass) {
+// KRDP scales the desktop to the size the client asks for, so asking for exactly the canvas
+// size in device pixels means one server-side scale and a 1:1 canvas (sharp text).
+function sessionSize() {
   const scale = window.devicePixelRatio || 1;
-  const w = Math.round(window.innerWidth * scale);
-  const h = Math.round(window.innerHeight * scale);
+  return [Math.round(window.innerWidth * scale), Math.round(window.innerHeight * scale)];
+}
+
+function rdpArgs(user, pass) {
+  const [w, h] = sessionSize();
   return [
     // The host is only a label: the gateway always connects to its configured RDP_TARGET.
     "/v:rdp:3389",
@@ -42,8 +47,9 @@ function rdpArgs(user, pass) {
     // deny: a mismatch aborts instead of offering an "accept anyway" dialog that would defeat pinning.
     `/cert:deny,fingerprint:sha256:${config.certFingerprint}`,
     "/gfx:AVC420",
+    // No /dynamic-resolution: it left the canvas smaller than its CSS box, so the browser
+    // upscaled an already downscaled picture.
     `/size:${w}x${h}`,
-    "/dynamic-resolution",
     "+clipboard",
     "/sound",
   ];
@@ -98,7 +104,23 @@ function startSession(user, pass) {
   document.body.appendChild(script);
 }
 
-form.addEventListener("submit", (ev) => {
+// Resolves once the page is fullscreen (or after a short wait if the browser refuses), so the
+// session size is taken from the final viewport.
+function enterFullscreen() {
+  if (!document.documentElement.requestFullscreen) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      document.removeEventListener("fullscreenchange", done);
+      clearTimeout(timer);
+      requestAnimationFrame(() => resolve());
+    };
+    const timer = setTimeout(done, 1000);
+    document.addEventListener("fullscreenchange", done);
+    document.documentElement.requestFullscreen().catch(done);
+  });
+}
+
+form.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   if (!config) return;
   const user = $("user").value.trim();
@@ -107,6 +129,7 @@ form.addEventListener("submit", (ev) => {
   passInput.value = "";
   connectBtn.disabled = true;
   showError("");
+  if ($("fs").checked) await enterFullscreen();
   startSession(user, pass);
 });
 

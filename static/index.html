@@ -14,9 +14,11 @@
     #login button { margin-top: 1.25rem; width: 100%; padding: .6rem; font: inherit; font-weight: 600;
                     background: #0a84ff; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
     #login button:disabled { opacity: .5; cursor: default; }
+    #login label.check { display: flex; gap: .5rem; align-items: center; color: #ddd; }
+    #login label.check input { width: auto; margin: 0; }
     #message { margin-top: 1rem; color: #ff6961; white-space: pre-wrap; min-height: 1.5em; }
     #session { display: none; position: fixed; inset: 0; }
-    #canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+    #canvas { display: block; width: 100vw; height: 100vh; outline: none; object-fit: contain; background: #000; }
     #toolbar { position: fixed; top: 0; left: 50%; transform: translate(-50%, -85%); transition: transform .15s;
                display: flex; gap: .5rem; padding: .35rem .6rem; background: rgba(28,28,30,.9); border-radius: 0 0 8px 8px; }
     #toolbar:hover { transform: translate(-50%, 0); }
@@ -29,6 +31,7 @@
     <h1>Remote desktop</h1>
     <label>User <input id="user" name="user" required autocapitalize="off" spellcheck="false"></label>
     <label>Mật khẩu <input id="pass" name="pass" type="password" required></label>
+    <label class="check"><input id="fs" type="checkbox" checked> Toàn màn hình (nét nhất)</label>
     <button id="connect" type="submit" disabled>Kết nối</button>
     <div id="message"></div>
   </form>
